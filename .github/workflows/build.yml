@@ -6,106 +6,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Распаковка исходников
         run: |
-          echo "--- Файлы в репозитории ---"
-          ls -la
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n1)
           if [ -z "$ZIP" ]; then
-            echo "ОШИБКА: zip-архив с исходниками не найден"
+            echo "ОШИБКА: zip-архив не найден"
             exit 1
           fi
-          echo "Распаковываю: $ZIP"
           unzip -o "$ZIP" -d unpacked
           if [ ! -f build.gradle ]; then
             G=$(find unpacked -name build.gradle | head -n1)
             if [ -n "$G" ]; then
               D=$(dirname "$G")
-              echo "Поднимаю файлы из папки: $D"
               cp -r "$D"/. .
             fi
           fi
-          echo "--- Убираю несовместимые вызовы API ---"
-          grep -rl "setSunSensitive" src 2>/dev/null | xargs -r sed -i '/setSunSensitive/d'
-          sed -i -e 's/public void tick()/public void containerTick()/' -e 's/this\.tick()/this.containerTick()/g' src/main/java/com/example/laptop/client/LaptopScreen.java
-          sed -i '/super\.tick();/d' src/main/java/com/example/laptop/client/LaptopScreen.java
-          grep -rl "s\.font" src/main/java | xargs -r sed -i -E 's/([^a-zA-Z0-9_.])s\.font/\1net.minecraft.client.Minecraft.getInstance().font/g'
-          echo "--- После распаковки ---"
-          ls -la
           if [ ! -d src/main/java ]; then
-            echo "ОШИБКА: не нашлась папка src/main/java — в архиве нет исходников"
+            echo "ОШИБКА: нет src/main/java"
             exit 1
           fi
-
-      - name: Создать Gradle-файлы, если их нет
-        run: |
-          if [ ! -f build.gradle ]; then
-          cat > build.gradle <<'EOF'
-          plugins {
-              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
-          }
-
-          version = '1.0.0'
-          group = 'com.example.laptop'
-
-          base { archivesName = 'laptopmod' }
-
-          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-
-          repositories {
-              mavenCentral()
-              maven { url = 'https://maven.minecraftforge.net/' }
-          }
-
-          minecraft {
-              mappings channel: 'official', version: '1.20.1'
-          }
-
-          dependencies {
-              minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
-          }
-
-          tasks.withType(JavaCompile).configureEach {
-              options.encoding = 'UTF-8'
-          }
-          EOF
-          echo "build.gradle создан"
-          fi
-
-          if [ ! -f settings.gradle ]; then
-          cat > settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  gradlePluginPortal()
-                  maven { url = 'https://maven.minecraftforge.net/' }
-              }
-          }
-          EOF
-          echo "settings.gradle создан"
-          fi
-
-          if [ ! -f gradle.properties ]; then
-          cat > gradle.properties <<'EOF'
-          org.gradle.jvmargs=-Xmx3G
-          org.gradle.daemon=false
-          EOF
-          echo "gradle.properties создан"
-          fi
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.1.1'
           cache-disabled: true
-
       - name: Сборка
-        run: gradle build --no-daemon --stacktrace
-
+        run: gradle build --no-daemon
       - name: Сохранить результат
         uses: actions/upload-artifact@v4
         with:
