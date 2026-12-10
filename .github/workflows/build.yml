@@ -29,6 +29,11 @@ jobs:
             echo "ОШИБКА: нет src/main/java"
             exit 1
           fi
+          echo "--- Патч API 1.20.1 ---"
+          F=src/main/java/com/example/laptop/LaptopMod.java
+          sed -i 's/import net.minecraft.world.level.material.Material;/import net.minecraft.world.level.material.MapColor;/' $F
+          sed -i 's/Properties.of(Material.METAL)/Properties.of().mapColor(MapColor.METAL)/' $F
+          sed -i 's/\.asItemStack()/.getDefaultInstance()/' $F
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.1.1'
