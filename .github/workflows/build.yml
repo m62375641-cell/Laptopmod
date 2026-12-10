@@ -88,10 +88,10 @@ jobs:
           EOF
           echo "gradle.properties создан"
           fi
-
-      - uses: gradle/actions/setup-gradle@v3
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.4'
+          cache-disabled: true
 
       - name: Сборка
         run: gradle build --no-daemon --stacktrace
