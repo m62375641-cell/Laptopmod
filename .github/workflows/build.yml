@@ -34,6 +34,7 @@ jobs:
           echo "--- Убираю несовместимые вызовы API ---"
           grep -rl "setSunSensitive" src 2>/dev/null | xargs -r sed -i '/setSunSensitive/d'
           sed -i -e 's/public void tick()/public void containerTick()/' -e 's/this\.tick()/this.containerTick()/g' src/main/java/com/example/laptop/client/LaptopScreen.java
+          sed -i '/super\.tick();/d' src/main/java/com/example/laptop/client/LaptopScreen.java
           grep -rl "s\.font" src/main/java | xargs -r sed -i -E 's/([^a-zA-Z0-9_.])s\.font/\1net.minecraft.client.Minecraft.getInstance().font/g'
           echo "--- После распаковки ---"
           ls -la
