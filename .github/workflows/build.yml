@@ -92,6 +92,10 @@ jobs:
           else:
               print('hit в LaptopScreen уже есть')
           PYEOF
+          echo "--- Патч 7: звуки-обёртки в обычные SoundEvent ---"
+          grep -rl 'SoundEvents.UI_BUTTON_CLICK\|SoundEvents.NOTE_BLOCK_PLING' src/main/java | xargs -r sed -i -e 's/SoundEvents.UI_BUTTON_CLICK,/SoundEvents.UI_BUTTON_CLICK.value(),/g' -e 's/SoundEvents.NOTE_BLOCK_PLING,/SoundEvents.NOTE_BLOCK_PLING.value(),/g'
+          echo "--- Контроль ---"
+          grep -rn "UI_BUTTON_CLICK\|NOTE_BLOCK_PLING" src/main/java | head -20
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -106,4 +110,3 @@ jobs:
         with:
           name: laptopmod-jar
           path: '**/build/libs/*.jar'
-          
