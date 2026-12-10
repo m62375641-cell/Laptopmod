@@ -33,6 +33,7 @@ jobs:
           fi
           echo "--- Убираю несовместимые вызовы API ---"
           grep -rl "setSunSensitive" src 2>/dev/null | xargs -r sed -i '/setSunSensitive/d'
+          grep -rl "this\.random\." src 2>/dev/null | xargs -r sed -i 's/this\.random\./new java.util.Random()./g'
           echo "--- После распаковки ---"
           ls -la
           if [ ! -d src/main/java ]; then
