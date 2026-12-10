@@ -37,7 +37,8 @@ jobs:
             echo "ОШИБКА: не нашлась папка src/main/java — в архиве нет исходников"
             exit 1
           fi
-             - name: Создать Gradle-файлы, если их нет
+
+      - name: Создать Gradle-файлы, если их нет
         run: |
           if [ ! -f build.gradle ]; then
           cat > build.gradle <<'EOF'
@@ -91,7 +92,7 @@ jobs:
           EOF
           echo "gradle.properties создан"
           fi
-          
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.1.1'
