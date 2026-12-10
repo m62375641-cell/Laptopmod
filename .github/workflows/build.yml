@@ -37,13 +37,11 @@ jobs:
             echo "ОШИБКА: не нашлась папка src/main/java — в архиве нет исходников"
             exit 1
           fi
-
-      - name: Создать Gradle-файлы, если их нет
+             - name: Создать Gradle-файлы, если их нет
         run: |
           if [ ! -f build.gradle ]; then
           cat > build.gradle <<'EOF'
           plugins {
-              id 'eclipse'
               id 'net.minecraftforge.gradle' version '[6.0,6.2)'
           }
 
@@ -53,6 +51,11 @@ jobs:
           base { archivesName = 'laptopmod' }
 
           java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+          repositories {
+              mavenCentral()
+              maven { url = 'https://maven.minecraftforge.net/' }
+          }
 
           minecraft {
               mappings channel: 'official', version: '1.20.1'
@@ -88,9 +91,10 @@ jobs:
           EOF
           echo "gradle.properties создан"
           fi
+          
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.4'
+          gradle-version: '8.1.1'
           cache-disabled: true
 
       - name: Сборка
