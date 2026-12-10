@@ -50,7 +50,7 @@ jobs:
           sed -i '479s/int my0 = /my0 = /' src/main/java/com/example/laptop/client/LaptopScreen.java
           sed -i 's/UiKit.in(mx, my, 2, my0, 100, mh)/UiKit.in(mx, my, 2, (int)my0, 100, mh)/' src/main/java/com/example/laptop/client/LaptopScreen.java
           sed -i 's/int ey = my0 + 3/int ey = (int)my0 + 3/' src/main/java/com/example/laptop/client/LaptopScreen.java
-          echo "--- Патч 5: beep — жёсткая нормализация ---"
+          echo "--- Патч 5: нормализация beep ---"
           python3 - <<'PYEOF'
           import re, pathlib
           root = pathlib.Path('src/main/java')
@@ -58,31 +58,39 @@ jobs:
               t = p.read_text(encoding='utf-8')
               m = re.search(r'\bvoid\s+beep\s*\(([^)]*)\)', t)
               if m:
-                  print('НАЙДЕНА beep в', p)
-                  print('  объявление:', ' '.join(m.group(0).split()))
                   params = [x.strip() for x in m.group(1).split(',') if x.strip()]
                   new_params = []
                   for x in params:
                       if '<' in x:
-                          name = x.split('>')[-1].strip()
-                          new_params.append('SoundEvent ' + name)
+                          new_params.append('SoundEvent ' + x.split('>')[-1].strip())
                       else:
                           new_params.append(x)
                   t = t[:m.start(1)] + ', '.join(new_params) + t[m.end(1):]
                   t = re.sub(r'(\w+)\.value\(\)', r'\1', t)
-                  print('  стало:', 'void beep(' + ', '.join(new_params) + ')')
-              t2 = re.sub(r'Holder(?:\.Reference)?<\s*(?:\? extends\s+)?(?:net\.minecraft\.sounds\.)?SoundEvent\s*>', 'SoundEvent', t)
-              if t2 != t:
-                  print('  снял остаточные Holder-типы в', p)
-                  t = t2
-              if t != p.read_text(encoding='utf-8'):
-                  p.write_text(t, encoding='utf-8')
-                  print('  записал:', p)
-          print('--- Контроль: где теперь живёт beep ---')
-          for p in sorted(root.rglob('*.java')):
-              for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
-                  if 'beep' in line and 'void' in line:
-                      print(' ', p, 'строка', i, '->', line.strip())
+                  print('beep нормализован в', p)
+              if 'SoundEvent ' in t and 'import net.minecraft.sounds.SoundEvent;' not in t:
+                  t = re.sub(r'(import net\.minecraft\.sounds\.SoundEvents;)',
+                             r'\1\nimport net.minecraft.sounds.SoundEvent;', t, count=1)
+                  if 'import net.minecraft.sounds.SoundEvent;' not in t:
+                      t = t.replace('package ', 'import net.minecraft.sounds.SoundEvent;\npackage ', 1)
+                  print('добавил импорт SoundEvent в', p)
+              p.write_text(t, encoding='utf-8')
+          print('--- Патч 6: hit в LaptopScreen ---')
+          scr = root / 'com/example/laptop/client/LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+          if 'boolean hit(' not in t:
+              anchor = 'public class LaptopScreen extends Screen implements OS {'
+              if anchor in t:
+                  override = ('\n    @Override\n    public boolean hit(double mx, double my, int x, int y, int w, int h) {'
+                              '\n        return mx >= x && mx < x + w && my >= y && my < y + h;'
+                              '\n    }')
+                  t = t.replace(anchor, anchor + override, 1)
+                  scr.write_text(t, encoding='utf-8')
+                  print('добавил hit в LaptopScreen')
+              else:
+                  print('ВНИМАНИЕ: якорь класса не найден, будет нужен ручной фикс')
+          else:
+              print('hit в LaptopScreen уже есть')
           PYEOF
 
       - uses: gradle/actions/setup-gradle@v4
