@@ -14,10 +14,88 @@ jobs:
 
       - name: Распаковка исходников и патчи
         run: |
+          set -e
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n1)
+          echo "Нашёл архив: [$ZIP]"
           if [ -z "$ZIP" ]; then
             echo "ОШИБКА: zip-архив не найден"
             exit 1
           fi
-          unzip -o "$ZIP" -d
+          rm -rf unpacked
+          unzip -o "$ZIP" -d unpacked
+          if [ ! -f build.gradle ]; then
+            G=$(find unpacked -name build.gradle | head -n1)
+            if [ -n "$G" ]; then
+              D=$(dirname "$G")
+              cp -r "$D"/. .
+            fi
+          fi
+          if [ ! -d src/main/java ]; then
+            echo "ОШИБКА: нет src/main/java"
+            exit 1
+          fi
+          echo "--- Патч 1: API блока 1.20.1 ---"
+          F=src/main/java/com/example/laptop/LaptopMod.java
+          sed -i 's/import net.minecraft.world.level.material.Material;/import net.minecraft.world.level.material.MapColor;/' $F
+          sed -i 's/Properties.of(Material.METAL)/Properties.of().mapColor(MapColor.METAL)/' $F
+          sed -i 's/\.asItemStack()/.getDefaultInstance()/' $F
+          echo "--- Патч 2: PaintApp ---"
+          sed -i 's/long key(int x, int y)/long keyPos(int x, int y)/' src/main/java/com/example/laptop/client/apps/PaintApp.java
+          sed -i 's/key(/keyPos(/g' src/main/java/com/example/laptop/client/apps/PaintApp.java
+          echo "--- Патч 3: звуки-призраки ---"
+          sed -i 's/SoundEvents.ENTITY_CREEPER_PRIMED/SoundEvents.ANVIL_LAND/g' src/main/java/com/example/laptop/client/LaptopScreen.java
+          sed -i 's/SoundEvents.ENTITY_ZOMBIE_AMBIENT/SoundEvents.ANVIL_LAND/g' src/main/java/com/example/laptop/client/LaptopScreen.java
+          sed -i 's/SoundEvents.ENTITY_VILLAGER_NO/SoundEvents.EXPERIENCE_ORB_PICKUP/g' src/main/java/com/example/laptop/client/LaptopScreen.java
+          echo "--- Патч 4: панель задач ---"
+          sed -i '479s/int my0 = /my0 = /' src/main/java/com/example/laptop/client/LaptopScreen.java
+          sed -i 's/UiKit.in(mx, my, 2, my0, 100, mh)/UiKit.in(mx, my, 2, (int)my0, 100, mh)/' src/main/java/com/example/laptop/client/LaptopScreen.java
+          sed -i 's/int ey = my0 + 3/int ey = (int)my0 + 3/' src/main/java/com/example/laptop/client/LaptopScreen.java
+          echo "--- Патч 5: beep — жёсткая нормализация ---"
+          python3 - <<'PYEOF'
+          import re, pathlib
+          root = pathlib.Path('src/main/java')
+          for p in sorted(root.rglob('*.java')):
+              t = p.read_text(encoding='utf-8')
+              m = re.search(r'\bvoid\s+beep\s*\(([^)]*)\)', t)
+              if m:
+                  print('НАЙДЕНА beep в', p)
+                  print('  объявление:', ' '.join(m.group(0).split()))
+                  params = [x.strip() for x in m.group(1).split(',') if x.strip()]
+                  new_params = []
+                  for x in params:
+                      if '<' in x:
+                          name = x.split('>')[-1].strip()
+                          new_params.append('SoundEvent ' + name)
+                      else:
+                          new_params.append(x)
+                  t = t[:m.start(1)] + ', '.join(new_params) + t[m.end(1):]
+                  t = re.sub(r'(\w+)\.value\(\)', r'\1', t)
+                  print('  стало:', 'void beep(' + ', '.join(new_params) + ')')
+              t2 = re.sub(r'Holder(?:\.Reference)?<\s*(?:\? extends\s+)?(?:net\.minecraft\.sounds\.)?SoundEvent\s*>', 'SoundEvent', t)
+              if t2 != t:
+                  print('  снял остаточные Holder-типы в', p)
+                  t = t2
+              if t != p.read_text(encoding='utf-8'):
+                  p.write_text(t, encoding='utf-8')
+                  print('  записал:', p)
+          print('--- Контроль: где теперь живёт beep ---')
+          for p in sorted(root.rglob('*.java')):
+              for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+                  if 'beep' in line and 'void' in line:
+                      print(' ', p, 'строка', i, '->', line.strip())
+          PYEOF
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.1.1'
+          cache-disabled: true
+
+      - name: Сборка
+        run: gradle build --no-daemon
+
+      - name: Сохранить результат
+        uses: actions/upload-artifact@v4
+        with:
+          name: laptopmod-jar
+          path: '**/build/libs/*.jar'
           
