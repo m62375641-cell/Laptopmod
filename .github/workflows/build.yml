@@ -6,10 +6,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Распаковка исходников
         run: |
           ZIP=$(find . -maxdepth 2 -name "*.zip" | head -n1)
@@ -34,12 +36,15 @@ jobs:
           sed -i 's/import net.minecraft.world.level.material.Material;/import net.minecraft.world.level.material.MapColor;/' $F
           sed -i 's/Properties.of(Material.METAL)/Properties.of().mapColor(MapColor.METAL)/' $F
           sed -i 's/\.asItemStack()/.getDefaultInstance()/' $F
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.1.1'
           cache-disabled: true
+
       - name: Сборка
         run: gradle build --no-daemon
+
       - name: Сохранить результат
         uses: actions/upload-artifact@v4
         with:
