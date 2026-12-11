@@ -97,51 +97,40 @@ jobs:
           PYEOF
           echo "--- Патч 7: звуки-обёртки ---"
           grep -rl 'SoundEvents.UI_BUTTON_CLICK\|SoundEvents.NOTE_BLOCK_PLING' src/main/java | xargs -r sed -i -e 's/SoundEvents.UI_BUTTON_CLICK,/SoundEvents.UI_BUTTON_CLICK.value(),/g' -e 's/SoundEvents.NOTE_BLOCK_PLING,/SoundEvents.NOTE_BLOCK_PLING.value(),/g'
-          echo "--- Патч 8: браузер+магазин на стол, антивирус, сети ---"
+          echo "--- Патч 8: новые файлы через base64 ---"
+          mkdir -p src/main/java/com/example/laptop/client/apps
+          echo 'cGFja2FnZSBjb20uZXhhbXBsZS5sYXB0b3AuY2xpZW50LmFwcHM7CgppbXBvcnQgY29tLmV4YW1wbGUubGFwdG9wLmNsaWVudC4qOwppbXBvcnQgbmV0Lm1pbmVjcmFmdC5jbGllbnQuZ3VpLkd1aUdyYXBoaWNzOwppbXBvcnQgamF2YS51dGlsLlJhbmRvbTsKCnB1YmxpYyBjbGFzcyBBbnRpdmlydXNBcHAgaW1wbGVtZW50cyBBcHAgewogICAgcHJpdmF0ZSBmaW5hbCBPUyBvczsKICAgIHByaXZhdGUgZmluYWwgUmFuZG9tIHJuZyA9IG5ldyBSYW5kb20oKTsKICAgIHByaXZhdGUgaW50IHByb2dyZXNzID0gLTE7CiAgICBwcml2YXRlIFN0cmluZyByZXN1bHQgPSAiIjsKCiAgICBwdWJsaWMgQW50aXZpcnVzQXBwKE9TIG9zKSB7IHRoaXMub3MgPSBvczsgfQoKICAgIEBPdmVycmlkZQogICAgcHVibGljIHZvaWQgdGljaygpIHsKICAgICAgICBpZiAocHJvZ3Jlc3MgPCAwKSByZXR1cm47CiAgICAgICAgcHJvZ3Jlc3MgKz0gMjsKICAgICAgICBpZiAocHJvZ3Jlc3MgPj0gMTAwKSB7CiAgICAgICAgICAgIHByb2dyZXNzID0gLTE7CiAgICAgICAgICAgIGludCBuID0gb3Muc3RhdGUoKS52aXJ1c2VzLnNpemUoKTsKICAgICAgICAgICAgb3Muc3RhdGUoKS52aXJ1c2VzLmNsZWFyKCk7CiAgICAgICAgICAgIG9zLnN0YXRlKCkuYWRzLmNsZWFyKCk7CiAgICAgICAgICAgIHJlc3VsdCA9IG4gPiAwID8gItCj0LTQsNC70LXQvdC+INCy0LjRgNGD0YHQvtCyOiAiICsgbiA6ICLQktC40YDRg9GB0L7QsiDQvdC1INC90LDQudC00LXQvdC+LiDQodC60YPRh9C90L4uIjsKICAgICAgICAgICAgb3MubXNnKHJlc3VsdCk7CiAgICAgICAgfQogICAgfQoKICAgIHByaXZhdGUgdm9pZCB0b2dnbGUoKSB7CiAgICAgICAgTGFwdG9wU3RhdGUgc3QgPSBvcy5zdGF0ZSgpOwogICAgICAgIHN0LmFudGl2aXJ1c09uID0gIXN0LmFudGl2aXJ1c09uOwogICAgICAgIGlmIChzdC5hbnRpdmlydXNPbikgewogICAgICAgICAgICBzdC52aXJ1c2VzLmNsZWFyKCk7CiAgICAgICAgICAgIHN0LmFkcy5jbGVhcigpOwogICAgICAgIH0KICAgICAgICBvcy5tc2coc3QuYW50aXZpcnVzT24gPyAi0JfQsNGJ0LjRgtCwINCy0LrQu9GO0YfQtdC90LAiIDogItCX0LDRidC40YLQsCDQstGL0LrQu9GO0YfQtdC90LAuINCe0YHRgtC+0YDQvtC20L3QviEiKTsKICAgICAgICBvcy5jbGljaygpOwogICAgfQoKICAgIEBPdmVycmlkZQogICAgcHVibGljIHZvaWQgcmVuZGVyKEd1aUdyYXBoaWNzIGcsIGludCB4LCBpbnQgeSwgaW50IHcsIGludCBoLCBpbnQgbXgsIGludCBteSkgewogICAgICAgIGcuZmlsbCh4LCB5LCB4ICsgdywgeSArIGgsIDB4RkZFQUY0RUEpOwogICAgICAgIFVpS2l0LnNtYWxsQ2VudGVyKGcsICLQkNC90YLQuNCy0LjRgNGD0YEg0JrQvtC30Y/QstC60LjQvSIsIHggKyB3IC8gMiwgeSArIDIsIFVpS2l0Lk9LX0dSRUVOKTsKICAgICAgICBMYXB0b3BTdGF0ZSBzdCA9IG9zLnN0YXRlKCk7CiAgICAgICAgU3RyaW5nIHN0YXQgPSAi0JfQsNGJ0LjRgtCwOiAiICsgKHN0LmFudGl2aXJ1c09uID8gItCS0JrQmyIgOiAi0JLQq9Ca0JsiKTsKICAgICAgICBVaUtpdC5zbWFsbChnLCBzdGF0LCB4ICsgNiwgeSArIDEzLCBzdC5hbnRpdmlydXNPbiA/IFVpS2l0Lk9LX0dSRUVOIDogVWlLaXQuREFOR0VSKTsKICAgICAgICBpZiAoVWlLaXQuYnV0dG9uKGcsIHggKyB3IC0gMzAsIHkgKyAxMCwgMjQsIDEwLCBzdC5hbnRpdmlydXNPbiA/ICLQktGL0LrQuyIgOiAi0JLQutC7IiwgbXgsIG15KSkgdG9nZ2xlKCk7CiAgICAgICAgaWYgKHByb2dyZXNzID49IDApIHsKICAgICAgICAgICAgVWlLaXQuc21hbGwoZywgItCh0LrQsNC90LjRgNC+0LLQsNC90LjQtS4uLiAiICsgcHJvZ3Jlc3MgKyAiJSIsIHggKyA2LCB5ICsgMjcsIFVpS2l0LlRYVCk7CiAgICAgICAgICAgIGcuZmlsbCh4ICsgNiwgeSArIDM3LCB4ICsgdyAtIDYsIHkgKyA0MywgMHhGRkIwQzhCMCk7CiAgICAgICAgICAgIGcuZmlsbCh4ICsgNiwgeSArIDM3LCB4ICsgNiArICh3IC0gMTIpICogcHJvZ3Jlc3MgLyAxMDAsIHkgKyA0MywgVWlLaXQuT0tfR1JFRU4pOwogICAgICAgICAgICBTdHJpbmcgZiA9ICLQv9GA0L7QstC10YDQutCwOiAiICsgKDEwMCArIHJuZy5uZXh0SW50KDkwMCkpICsgIi5kbGwiOwogICAgICAgICAgICBVaUtpdC5zbWFsbChnLCBmLCB4ICsgNiwgeSArIDQ3LCBVaUtpdC5UWFRfRElNKTsKICAgICAgICB9IGVsc2UgewogICAgICAgICAgICBpbnQgbiA9IHN0LnZpcnVzZXMuc2l6ZSgpOwogICAgICAgICAgICBVaUtpdC5zbWFsbChnLCAi0JLQuNGA0YPRgdC+0LIg0LIg0YHQuNGB0YLQtdC80LU6ICIgKyBuLCB4ICsgNiwgeSArIDI3LCBuID4gMCA/IFVpS2l0LkRBTkdFUiA6IFVpS2l0Lk9LX0dSRUVOKTsKICAgICAgICAgICAgaWYgKCFyZXN1bHQuaXNFbXB0eSgpKSBVaUtpdC5zbWFsbFdyYXBwZWQoZywgcmVzdWx0LCB4ICsgNiwgeSArIDM3LCB3IC0gMTIsIFVpS2l0LlRYVCk7CiAgICAgICAgICAgIGlmIChVaUtpdC5idXR0b24oZywgeCArIHcgLyAyIC0gMzIsIHkgKyBoIC0gMjYsIDY0LCAxMiwgItCh0LrQsNC90LjRgNC+0LLQsNGC0YwiLCBteCwgbXkpKSB7CiAgICAgICAgICAgICAgICBwcm9ncmVzcyA9IDA7CiAgICAgICAgICAgICAgICByZXN1bHQgPSAiIjsKICAgICAgICAgICAgICAgIG9zLmNsaWNrKCk7CiAgICAgICAgICAgIH0KICAgICAgICAgICAgVWlLaXQuc21hbGwoZywgItCj0LTQsNC70Y/QtdGCINCy0LjRgNGD0YHRiyDQuCDRgNC10LrQu9Cw0LzRgy4iLCB4ICsgNCwgeSArIGggLSA5LCBVaUtpdC5UWFRfRElNKTsKICAgICAgICB9CiAgICB9CgogICAgQE92ZXJyaWRlCiAgICBwdWJsaWMgYm9vbGVhbiBjbGljayhpbnQgeCwgaW50IHksIGludCB3LCBpbnQgaCwgaW50IG14LCBpbnQgbXksIGludCBidG4pIHsKICAgICAgICBpZiAoVWlLaXQuaW4obXgsIG15LCB4ICsgdyAtIDMwLCB5ICsgMTAsIDI0LCAxMCkpIHsgdG9nZ2xlKCk7IHJldHVybiB0cnVlOyB9CiAgICAgICAgaWYgKHByb2dyZXNzIDwgMCAmJiBVaUtpdC5pbihteCwgbXksIHggKyB3IC8gMiAtIDMyLCB5ICsgaCAtIDI2LCA2NCwgMTIpKSB7CiAgICAgICAgICAgIHByb2dyZXNzID0gMDsKICAgICAgICAgICAgcmVzdWx0ID0gIiI7CiAgICAgICAgICAgIG9zLmNsaWNrKCk7CiAgICAgICAgICAgIHJldHVybiB0cnVlOwogICAgICAgIH0KICAgICAgICByZXR1cm4gZmFsc2U7CiAgICB9Cn0K' | base64 -d > src/main/java/com/example/laptop/client/apps/AntivirusApp.java
+          echo 'cGFja2FnZSBjb20uZXhhbXBsZS5sYXB0b3AuY2xpZW50LmFwcHM7CgppbXBvcnQgY29tLmV4YW1wbGUubGFwdG9wLmNsaWVudC4qOwppbXBvcnQgbmV0Lm1pbmVjcmFmdC5jbGllbnQuZ3VpLkd1aUdyYXBoaWNzOwoKcHVibGljIGNsYXNzIE5ldEFwcCBpbXBsZW1lbnRzIEFwcCB7CiAgICBwcml2YXRlIGZpbmFsIE9TIG9zOwogICAgcHJpdmF0ZSBpbnQgc2VsID0gMDsKICAgIHByaXZhdGUgc3RhdGljIGZpbmFsIFN0cmluZ1tdIE5FVFMgPSB7ItCU0L7QvNCwXzVHIiwgItCh0L7RgdC10LTQuF8yLjRHIiwgIkZyZWVfQ2FmZV9XaUZpIiwgIlNDQVJZX05FVF82NjYifTsKCiAgICBwdWJsaWMgTmV0QXBwKE9TIG9zKSB7IHRoaXMub3MgPSBvczsgfQoKICAgIEBPdmVycmlkZQogICAgcHVibGljIHZvaWQgcmVuZGVyKEd1aUdyYXBoaWNzIGcsIGludCB4LCBpbnQgeSwgaW50IHcsIGludCBoLCBpbnQgbXgsIGludCBteSkgewogICAgICAgIGcuZmlsbCh4LCB5LCB4ICsgdywgeSArIGgsIDB4RkZFRUYyRkEpOwogICAgICAgIFVpS2l0LnNtYWxsQ2VudGVyKGcsICLQodC10YLQuCIsIHggKyB3IC8gMiwgeSArIDIsIFVpS2l0LkFDQ0VOVCk7CiAgICAgICAgTGFwdG9wU3RhdGUgc3QgPSBvcy5zdGF0ZSgpOwogICAgICAgIFVpS2l0LnNtYWxsKGcsICJXaS1GaTogIiArIChzdC53aWZpID8gItCy0LrQuyIgOiAi0LLRi9C60LsiKSwgeCArIDYsIHkgKyAxNCwgVWlLaXQuVFhUKTsKICAgICAgICBpZiAoVWlLaXQuYnV0dG9uKGcsIHggKyB3IC0gMzAsIHkgKyAxMSwgMjQsIDEwLCBzdC53aWZpID8gItCS0YvQutC7IiA6ICLQktC60LsiLCBteCwgbXkpKSB7IHN0LndpZmkgPSAhc3Qud2lmaTsgb3MuY2xpY2soKTsgfQogICAgICAgIFVpS2l0LnNtYWxsKGcsICJCbHVldG9vdGg6ICIgKyAoc3QuYmx1ZXRvb3RoID8gItCy0LrQuyIgOiAi0LLRi9C60LsiKSwgeCArIDYsIHkgKyAyNiwgVWlLaXQuVFhUKTsKICAgICAgICBpZiAoVWlLaXQuYnV0dG9uKGcsIHggKyB3IC0gMzAsIHkgKyAyMywgMjQsIDEwLCBzdC5ibHVldG9vdGggPyAi0JLRi9C60LsiIDogItCS0LrQuyIsIG14LCBteSkpIHsgc3QuYmx1ZXRvb3RoID0gIXN0LmJsdWV0b290aDsgb3MuY2xpY2soKTsgfQogICAgICAgIGludCBseSA9IHkgKyAzODsKICAgICAgICBpZiAoIXN0LndpZmkpIHsKICAgICAgICAgICAgVWlLaXQuc21hbGwoZywgIldpLUZpINCy0YvQutC70Y7Rh9C10L0uIiwgeCArIDYsIGx5LCBVaUtpdC5EQU5HRVIpOwogICAgICAgICAgICBVaUtpdC5zbWFsbChnLCAi0KHQv9C40YHQvtC6INGB0LXRgtC10Lkg0L3QtdC00L7RgdGC0YPQv9C10L0uIiwgeCArIDYsIGx5ICsgOSwgVWlLaXQuVFhUX0RJTSk7CiAgICAgICAgICAgIHJldHVybjsKICAgICAgICB9CiAgICAgICAgZm9yIChpbnQgaSA9IDA7IGkgPCBORVRTLmxlbmd0aDsgaSsrKSB7CiAgICAgICAgICAgIGJvb2xlYW4gaG92ID0gVWlLaXQuaW4obXgsIG15LCB4ICsgNCwgbHksIHcgLSA4LCA5KTsKICAgICAgICAgICAgaWYgKGhvdiB8fCBpID09IHNlbCkgZy5maWxsKHggKyA0LCBseSAtIDEsIHggKyB3IC0gNCwgbHkgKyA4LCAweEZGRENFNEY0KTsKICAgICAgICAgICAgVWlLaXQuc21hbGwoZywgKGkgPT0gc2VsID8gIj4gIiA6ICItICIpICsgTkVUU1tpXSwgeCArIDYsIGx5LCBpID09IHNlbCA/IFVpS2l0LkFDQ0VOVCA6IFVpS2l0LlRYVCk7CiAgICAgICAgICAgIGx5ICs9IDEwOwogICAgICAgICAgICBpZiAobHkgPiB5ICsgaCAtIDEwKSBicmVhazsKICAgICAgICB9CiAgICB9CgogICAgQE92ZXJyaWRlCiAgICBwdWJsaWMgYm9vbGVhbiBjbGljayhpbnQgeCwgaW50IHksIGludCB3LCBpbnQgaCwgaW50IG14LCBpbnQgbXksIGludCBidG4pIHsKICAgICAgICBMYXB0b3BTdGF0ZSBzdCA9IG9zLnN0YXRlKCk7CiAgICAgICAgaWYgKFVpS2l0LmluKG14LCBteSwgeCArIHcgLSAzMCwgeSArIDExLCAyNCwgMTApKSB7IHN0LndpZmkgPSAhc3Qud2lmaTsgb3MuY2xpY2soKTsgcmV0dXJuIHRydWU7IH0KICAgICAgICBpZiAoVWlLaXQuaW4obXgsIG15LCB4ICsgdyAtIDMwLCB5ICsgMjMsIDI0LCAxMCkpIHsgc3QuYmx1ZXRvb3RoID0gIXN0LmJsdWV0b290aDsgb3MuY2xpY2soKTsgcmV0dXJuIHRydWU7IH0KICAgICAgICBpZiAoc3Qud2lmaSkgewogICAgICAgICAgICBpbnQgbHkgPSB5ICsgMzg7CiAgICAgICAgICAgIGZvciAoaW50IGkgPSAwOyBpIDwgTkVUUy5sZW5ndGggJiYgbHkgPD0geSArIGggLSAxMDsgaSsrKSB7CiAgICAgICAgICAgICAgICBpZiAoVWlLaXQuaW4obXgsIG15LCB4ICsgNCwgbHksIHcgLSA4LCA5KSkgewogICAgICAgICAgICAgICAgICAgIHNlbCA9IGk7CiAgICAgICAgICAgICAgICAgICAgb3MubXNnKCLQn9C+0LTQutC70Y7Rh9C10L3QvjogIiArIE5FVFNbaV0pOwogICAgICAgICAgICAgICAgICAgIG9zLmNsaWNrKCk7CiAgICAgICAgICAgICAgICAgICAgcmV0dXJuIHRydWU7CiAgICAgICAgICAgICAgICB9CiAgICAgICAgICAgICAgICBseSArPSAxMDsKICAgICAgICAgICAgfQogICAgICAgIH0KICAgICAgICByZXR1cm4gZmFsc2U7CiAgICB9Cn0K' | base64 -d > src/main/java/com/example/laptop/client/apps/NetApp.java
+          echo "--- Патч 9: состояние и связи ---"
           python3 - <<'PYEOF'
           import pathlib
           root = pathlib.Path('src/main/java')
-
-          # --- LaptopState: поля и список установленных ---
           st = root / 'com/example/laptop/client/LaptopState.java'
           t = st.read_text(encoding='utf-8')
           if 'antivirusOn' not in t:
               t = t.replace('public String notepadDoc = "";',
-                            'public String notepadDoc = "";\n'
-                            '    public boolean antivirusOn = true;\n'
-                            '    public boolean wifi = true;\n'
-                            '    public boolean bluetooth = false;', 1)
+                            'public String notepadDoc = "";\n    public boolean antivirusOn = true;\n    public boolean wifi = true;\n    public boolean bluetooth = false;', 1)
           if 'installed.add("browser");' not in t:
               t = t.replace('installed.add("notepad");',
-                            'installed.add("notepad");\n'
-                            '        installed.add("browser");\n'
-                            '        installed.add("store");\n'
-                            '        installed.add("network");', 1)
+                            'installed.add("notepad");\n        installed.add("browser");\n        installed.add("store");\n        installed.add("network");', 1)
           st.write_text(t, encoding='utf-8')
           print('LaptopState обновлён')
-
-          # --- LaptopScreen: антивирус блокирует вирусы при включённой защите ---
           scr = root / 'com/example/laptop/client/LaptopScreen.java'
           t = scr.read_text(encoding='utf-8')
-          old = 'public void spawnVirus(String id) {\n        LaptopState st = state();'
-          new = old + '\n        if (st.antivirusOn) { msg("Антивирус Козявкин заблокировал " + AppRegistry.title(id)); return; }'
-          if 'antivirusOn) { msg' not in t:
-              if old in t:
-                  t = t.replace(old, new, 1)
-                  scr.write_text(t, encoding='utf-8')
-                  print('spawnVirus получил защиту антивируса')
-              else:
-                  print('ВНИМАНИЕ: блок spawnVirus не найден')
+          old = 'public void spawnVirus(String id) {'
+          new = old + '\n        if (st.antivirusOn) { msg("Антивирус Козявкин заблокировал " + AppRegistry.title(id)); return; }\n        LaptopState st = state();'
+          if 'antivirusOn) { msg' not in t and old in t:
+              t = t.replace(old, new, 1)
+              scr.write_text(t, encoding='utf-8')
+              print('spawnVirus получил защиту антивируса')
           else:
-              print('защита в spawnVirus уже есть')
-
-          # --- BrowserApp: если Wi-Fi выключен ---
+              print('защита в spawnVirus уже стоит или блок не найден')
           br = root / 'com/example/laptop/client/apps/BrowserApp.java'
           t = br.read_text(encoding='utf-8')
-          old = '        g.fill(x, y, x + w, y + h, 0xFFF4F4F8);'
-          new = old + '\n        if (!os.state().wifi) {\n            UiKit.smallCenter(g, "Нет подключения к интернету", x + w / 2, y + h / 2, 0xFF888888);\n            return;\n        }'
           if 'Нет подключения к интернету' not in t:
+              old = '        g.fill(x, y, x + w, y + h, 0xFFF4F4F8);'
               if old in t:
+                  new = old + '\n        if (!os.state().wifi) {\n            UiKit.smallCenter(g, "Нет подключения к интернету", x + w / 2, y + h / 2, 0xFF888888);\n            return;\n        }'
                   t = t.replace(old, new, 1)
                   br.write_text(t, encoding='utf-8')
                   print('BrowserApp получил проверку Wi-Fi')
@@ -149,8 +138,6 @@ jobs:
                   print('ВНИМАНИЕ: строка fill в BrowserApp не найдена')
           else:
               print('проверка Wi-Fi в BrowserApp уже есть')
-
-          # --- AppRegistry: регистрируем "Сети" ---
           reg = root / 'com/example/laptop/client/apps/AppRegistry.java'
           t = reg.read_text(encoding='utf-8')
           if 'case "network"' not in t:
@@ -167,150 +154,6 @@ jobs:
               print('AppRegistry: добавлено приложение network')
           else:
               print('network в AppRegistry уже есть')
-
-          # --- AntivirusApp: переписываем с кнопкой защиты ---
-          av = root / 'com/example/laptop/client/apps/AntivirusApp.java'
-          av.write_text('''package com.example.laptop.client.apps;
-
-import com.example.laptop.client.*;
-import net.minecraft.client.gui.GuiGraphics;
-import java.util.Random;
-
-public class AntivirusApp implements App {
-    private final OS os;
-    private final Random rng = new Random();
-    private int progress = -1;
-    private String result = "";
-
-    public AntivirusApp(OS os) { this.os = os; }
-
-    @Override
-    public void tick() {
-        if (progress < 0) return;
-        progress += 2;
-        if (progress >= 100) {
-            progress = -1;
-            int n = os.state().viruses.size();
-            os.state().viruses.clear();
-            os.state().ads.clear();
-            result = n > 0 ? "Удалено вирусов: " + n : "Вирусов не найдено. Скучно.";
-            os.msg(result);
-        }
-    }
-
-    private void toggle() {
-        LaptopState st = os.state();
-        st.antivirusOn = !st.antivirusOn;
-        if (st.antivirusOn) {
-            st.viruses.clear();
-            st.ads.clear();
-        }
-        os.msg(st.antivirusOn ? "Защита включена" : "Защита выключена. Осторожно!");
-        os.click();
-    }
-
-    @Override
-    public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
-        g.fill(x, y, x + w, y + h, 0xFFEAF4EA);
-        UiKit.smallCenter(g, "Антивирус Козявкин", x + w / 2, y + 2, UiKit.OK_GREEN);
-        LaptopState st = os.state();
-        String stat = "Защита: " + (st.antivirusOn ? "ВКЛ" : "ВЫКЛ");
-        UiKit.small(g, stat, x + 6, y + 13, st.antivirusOn ? UiKit.OK_GREEN : UiKit.DANGER);
-        if (UiKit.button(g, x + w - 30, y + 10, 24, 10, st.antivirusOn ? "Выкл" : "Вкл", mx, my)) toggle();
-        if (progress >= 0) {
-            UiKit.small(g, "Сканирование... " + progress + "%", x + 6, y + 27, UiKit.TXT);
-            g.fill(x + 6, y + 37, x + w - 6, y + 43, 0xFFB0C8B0);
-            g.fill(x + 6, y + 37, x + 6 + (w - 12) * progress / 100, y + 43, UiKit.OK_GREEN);
-            String f = "проверка: " + (100 + rng.nextInt(900)) + ".dll";
-            UiKit.small(g, f, x + 6, y + 47, UiKit.TXT_DIM);
-        } else {
-            int n = st.viruses.size();
-            UiKit.small(g, "Вирусов в системе: " + n, x + 6, y + 27, n > 0 ? UiKit.DANGER : UiKit.OK_GREEN);
-            if (!result.isEmpty()) UiKit.smallWrapped(g, result, x + 6, y + 37, w - 12, UiKit.TXT);
-            if (UiKit.button(g, x + w / 2 - 32, y + h - 26, 64, 12, "Сканировать", mx, my)) {
-                progress = 0;
-                result = "";
-                os.click();
-            }
-            UiKit.small(g, "Удаляет вирусы и рекламу.", x + 4, y + h - 9, UiKit.TXT_DIM);
-        }
-    }
-
-    @Override
-    public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
-        if (UiKit.in(mx, my, x + w - 30, y + 10, 24, 10)) { toggle(); return true; }
-        if (progress < 0 && UiKit.in(mx, my, x + w / 2 - 32, y + h - 26, 64, 12)) {
-            progress = 0;
-            result = "";
-            os.click();
-            return true;
-        }
-        return false;
-    }
-}
-''', encoding='utf-8')
-          print('AntivirusApp переписан')
-
-          # --- NetApp: Wi-Fi и Bluetooth ---
-          net = root / 'com/example/laptop/client/apps/NetApp.java'
-          net.write_text('''package com.example.laptop.client.apps;
-
-import com.example.laptop.client.*;
-import net.minecraft.client.gui.GuiGraphics;
-
-public class NetApp implements App {
-    private final OS os;
-    private int sel = 0;
-    private static final String[] NETS = {"Дома_5G", "Соседи_2.4G", "Free_Cafe_WiFi", "SCARY_NET_666"};
-
-    public NetApp(OS os) { this.os = os; }
-
-    @Override
-    public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
-        g.fill(x, y, x + w, y + h, 0xFFEEF2FA);
-        UiKit.smallCenter(g, "Сети", x + w / 2, y + 2, UiKit.ACCENT);
-        LaptopState st = os.state();
-        UiKit.small(g, "Wi-Fi: " + (st.wifi ? "вкл" : "выкл"), x + 6, y + 14, UiKit.TXT);
-        if (UiKit.button(g, x + w - 30, y + 11, 24, 10, st.wifi ? "Выкл" : "Вкл", mx, my)) { st.wifi = !st.wifi; os.click(); }
-        UiKit.small(g, "Bluetooth: " + (st.bluetooth ? "вкл" : "выкл"), x + 6, y + 26, UiKit.TXT);
-        if (UiKit.button(g, x + w - 30, y + 23, 24, 10, st.bluetooth ? "Выкл" : "Вкл", mx, my)) { st.bluetooth = !st.bluetooth; os.click(); }
-        int ly = y + 38;
-        if (!st.wifi) {
-            UiKit.small(g, "Wi-Fi выключен.", x + 6, ly, UiKit.DANGER);
-            UiKit.small(g, "Список сетей недоступен.", x + 6, ly + 9, UiKit.TXT_DIM);
-            return;
-        }
-        for (int i = 0; i < NETS.length; i++) {
-            boolean hov = UiKit.in(mx, my, x + 4, ly, w - 8, 9);
-            if (hov || i == sel) g.fill(x + 4, ly - 1, x + w - 4, ly + 8, 0xFFDCE4F4);
-            UiKit.small(g, (i == sel ? "> " : "- ") + NETS[i], x + 6, ly, i == sel ? UiKit.ACCENT : UiKit.TXT);
-            ly += 10;
-            if (ly > y + h - 10) break;
-        }
-    }
-
-    @Override
-    public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
-        LaptopState st = os.state();
-        if (UiKit.in(mx, my, x + w - 30, y + 11, 24, 10)) { st.wifi = !st.wifi; os.click(); return true; }
-        if (UiKit.in(mx, my, x + w - 30, y + 23, 24, 10)) { st.bluetooth = !st.bluetooth; os.click(); return true; }
-        if (st.wifi) {
-            int ly = y + 38;
-            for (int i = 0; i < NETS.length && ly <= y + h - 10; i++) {
-                if (UiKit.in(mx, my, x + 4, ly, w - 8, 9)) {
-                    sel = i;
-                    os.msg("Подключено: " + NETS[i]);
-                    os.click();
-                    return true;
-                }
-                ly += 10;
-            }
-        }
-        return false;
-    }
-}
-''', encoding='utf-8')
-          print('NetApp создан')
           PYEOF
 
       - uses: gradle/actions/setup-gradle@v4
