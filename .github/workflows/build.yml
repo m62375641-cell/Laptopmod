@@ -1,1 +1,10 @@
+name: Build Mod
+on: [push, workflow_dispatch]
 
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Проверка связи
+        run: echo "Привет! Это свежий workflow, я на месте."
+        
