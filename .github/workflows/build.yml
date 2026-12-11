@@ -75,8 +75,11 @@ jobs:
                       t = t.replace('package ', 'import net.minecraft.sounds.SoundEvent;\npackage ', 1)
                   print('добавил импорт SoundEvent в', p)
               p.write_text(t, encoding='utf-8')
-          print('--- Патч 6: hit в LaptopScreen ---')
-          scr = root / 'com/example/laptop/client/LaptopScreen.java'
+          PYEOF
+          echo "--- Патч 6: hit в LaptopScreen ---"
+          python3 - <<'PYEOF'
+          import pathlib
+          scr = pathlib.Path('src/main/java/com/example/laptop/client/LaptopScreen.java')
           t = scr.read_text(encoding='utf-8')
           if 'boolean hit(' not in t:
               anchor = 'public class LaptopScreen extends Screen implements OS {'
@@ -94,24 +97,221 @@ jobs:
           PYEOF
           echo "--- Патч 7: звуки-обёртки ---"
           grep -rl 'SoundEvents.UI_BUTTON_CLICK\|SoundEvents.NOTE_BLOCK_PLING' src/main/java | xargs -r sed -i -e 's/SoundEvents.UI_BUTTON_CLICK,/SoundEvents.UI_BUTTON_CLICK.value(),/g' -e 's/SoundEvents.NOTE_BLOCK_PLING,/SoundEvents.NOTE_BLOCK_PLING.value(),/g'
+          echo "--- Патч 8: браузер+магазин на стол, антивирус, сети ---"
+          python3 - <<'PYEOF'
+          import pathlib
+          root = pathlib.Path('src/main/java')
 
-      - name: Снимок проекта
-        run: |
-          echo "===== СПИСОК ФАЙЛОВ ====="
-          find src/main/java -name "*.java" | sort
-          echo "===== РАЗМЕРЫ ====="
-          wc -l $(find src/main/java -name "*.java" | sort)
-          for f in $(find src/main/java -name "*.java" | sort); do
-            LINES=$(wc -l < "$f")
-            if [ "$LINES" -le 150 ]; then
-              echo "===== $f (полностью) ====="
-              cat "$f"
-            else
-              echo "===== $f (первые 150 строк из $LINES) ====="
-              head -150 "$f"
-            fi
-          done
-          echo "===== КОНЕЦ СНИМКА ====="
+          # --- LaptopState: поля и список установленных ---
+          st = root / 'com/example/laptop/client/LaptopState.java'
+          t = st.read_text(encoding='utf-8')
+          if 'antivirusOn' not in t:
+              t = t.replace('public String notepadDoc = "";',
+                            'public String notepadDoc = "";\n'
+                            '    public boolean antivirusOn = true;\n'
+                            '    public boolean wifi = true;\n'
+                            '    public boolean bluetooth = false;', 1)
+          if 'installed.add("browser");' not in t:
+              t = t.replace('installed.add("notepad");',
+                            'installed.add("notepad");\n'
+                            '        installed.add("browser");\n'
+                            '        installed.add("store");\n'
+                            '        installed.add("network");', 1)
+          st.write_text(t, encoding='utf-8')
+          print('LaptopState обновлён')
+
+          # --- LaptopScreen: антивирус блокирует вирусы при включённой защите ---
+          scr = root / 'com/example/laptop/client/LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+          old = 'public void spawnVirus(String id) {\n        LaptopState st = state();'
+          new = old + '\n        if (st.antivirusOn) { msg("Антивирус Козявкин заблокировал " + AppRegistry.title(id)); return; }'
+          if 'antivirusOn) { msg' not in t:
+              if old in t:
+                  t = t.replace(old, new, 1)
+                  scr.write_text(t, encoding='utf-8')
+                  print('spawnVirus получил защиту антивируса')
+              else:
+                  print('ВНИМАНИЕ: блок spawnVirus не найден')
+          else:
+              print('защита в spawnVirus уже есть')
+
+          # --- BrowserApp: если Wi-Fi выключен ---
+          br = root / 'com/example/laptop/client/apps/BrowserApp.java'
+          t = br.read_text(encoding='utf-8')
+          old = '        g.fill(x, y, x + w, y + h, 0xFFF4F4F8);'
+          new = old + '\n        if (!os.state().wifi) {\n            UiKit.smallCenter(g, "Нет подключения к интернету", x + w / 2, y + h / 2, 0xFF888888);\n            return;\n        }'
+          if 'Нет подключения к интернету' not in t:
+              if old in t:
+                  t = t.replace(old, new, 1)
+                  br.write_text(t, encoding='utf-8')
+                  print('BrowserApp получил проверку Wi-Fi')
+              else:
+                  print('ВНИМАНИЕ: строка fill в BrowserApp не найдена')
+          else:
+              print('проверка Wi-Fi в BrowserApp уже есть')
+
+          # --- AppRegistry: регистрируем "Сети" ---
+          reg = root / 'com/example/laptop/client/apps/AppRegistry.java'
+          t = reg.read_text(encoding='utf-8')
+          if 'case "network"' not in t:
+              t = t.replace('case "settings": return new SettingsApp(os);',
+                            'case "settings": return new SettingsApp(os);\n            case "network": return new NetApp(os);', 1)
+              t = t.replace('case "settings": return "Настройки";',
+                            'case "settings": return "Настройки";\n            case "network": return "Сети";', 1)
+              t = t.replace('case "settings": return 0xFF7A7A8A;',
+                            'case "settings": return 0xFF7A7A8A;\n            case "network": return 0xFF3A6ED0;', 1)
+              t = t.replace('case "settings": return "i";',
+                            'case "settings": return "i";\n            case "network": return "W";', 1)
+              t = t.replace('"settings", "pong"', '"settings", "network", "pong"', 1)
+              reg.write_text(t, encoding='utf-8')
+              print('AppRegistry: добавлено приложение network')
+          else:
+              print('network в AppRegistry уже есть')
+
+          # --- AntivirusApp: переписываем с кнопкой защиты ---
+          av = root / 'com/example/laptop/client/apps/AntivirusApp.java'
+          av.write_text('''package com.example.laptop.client.apps;
+
+import com.example.laptop.client.*;
+import net.minecraft.client.gui.GuiGraphics;
+import java.util.Random;
+
+public class AntivirusApp implements App {
+    private final OS os;
+    private final Random rng = new Random();
+    private int progress = -1;
+    private String result = "";
+
+    public AntivirusApp(OS os) { this.os = os; }
+
+    @Override
+    public void tick() {
+        if (progress < 0) return;
+        progress += 2;
+        if (progress >= 100) {
+            progress = -1;
+            int n = os.state().viruses.size();
+            os.state().viruses.clear();
+            os.state().ads.clear();
+            result = n > 0 ? "Удалено вирусов: " + n : "Вирусов не найдено. Скучно.";
+            os.msg(result);
+        }
+    }
+
+    private void toggle() {
+        LaptopState st = os.state();
+        st.antivirusOn = !st.antivirusOn;
+        if (st.antivirusOn) {
+            st.viruses.clear();
+            st.ads.clear();
+        }
+        os.msg(st.antivirusOn ? "Защита включена" : "Защита выключена. Осторожно!");
+        os.click();
+    }
+
+    @Override
+    public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+        g.fill(x, y, x + w, y + h, 0xFFEAF4EA);
+        UiKit.smallCenter(g, "Антивирус Козявкин", x + w / 2, y + 2, UiKit.OK_GREEN);
+        LaptopState st = os.state();
+        String stat = "Защита: " + (st.antivirusOn ? "ВКЛ" : "ВЫКЛ");
+        UiKit.small(g, stat, x + 6, y + 13, st.antivirusOn ? UiKit.OK_GREEN : UiKit.DANGER);
+        if (UiKit.button(g, x + w - 30, y + 10, 24, 10, st.antivirusOn ? "Выкл" : "Вкл", mx, my)) toggle();
+        if (progress >= 0) {
+            UiKit.small(g, "Сканирование... " + progress + "%", x + 6, y + 27, UiKit.TXT);
+            g.fill(x + 6, y + 37, x + w - 6, y + 43, 0xFFB0C8B0);
+            g.fill(x + 6, y + 37, x + 6 + (w - 12) * progress / 100, y + 43, UiKit.OK_GREEN);
+            String f = "проверка: " + (100 + rng.nextInt(900)) + ".dll";
+            UiKit.small(g, f, x + 6, y + 47, UiKit.TXT_DIM);
+        } else {
+            int n = st.viruses.size();
+            UiKit.small(g, "Вирусов в системе: " + n, x + 6, y + 27, n > 0 ? UiKit.DANGER : UiKit.OK_GREEN);
+            if (!result.isEmpty()) UiKit.smallWrapped(g, result, x + 6, y + 37, w - 12, UiKit.TXT);
+            if (UiKit.button(g, x + w / 2 - 32, y + h - 26, 64, 12, "Сканировать", mx, my)) {
+                progress = 0;
+                result = "";
+                os.click();
+            }
+            UiKit.small(g, "Удаляет вирусы и рекламу.", x + 4, y + h - 9, UiKit.TXT_DIM);
+        }
+    }
+
+    @Override
+    public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+        if (UiKit.in(mx, my, x + w - 30, y + 10, 24, 10)) { toggle(); return true; }
+        if (progress < 0 && UiKit.in(mx, my, x + w / 2 - 32, y + h - 26, 64, 12)) {
+            progress = 0;
+            result = "";
+            os.click();
+            return true;
+        }
+        return false;
+    }
+}
+''', encoding='utf-8')
+          print('AntivirusApp переписан')
+
+          # --- NetApp: Wi-Fi и Bluetooth ---
+          net = root / 'com/example/laptop/client/apps/NetApp.java'
+          net.write_text('''package com.example.laptop.client.apps;
+
+import com.example.laptop.client.*;
+import net.minecraft.client.gui.GuiGraphics;
+
+public class NetApp implements App {
+    private final OS os;
+    private int sel = 0;
+    private static final String[] NETS = {"Дома_5G", "Соседи_2.4G", "Free_Cafe_WiFi", "SCARY_NET_666"};
+
+    public NetApp(OS os) { this.os = os; }
+
+    @Override
+    public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+        g.fill(x, y, x + w, y + h, 0xFFEEF2FA);
+        UiKit.smallCenter(g, "Сети", x + w / 2, y + 2, UiKit.ACCENT);
+        LaptopState st = os.state();
+        UiKit.small(g, "Wi-Fi: " + (st.wifi ? "вкл" : "выкл"), x + 6, y + 14, UiKit.TXT);
+        if (UiKit.button(g, x + w - 30, y + 11, 24, 10, st.wifi ? "Выкл" : "Вкл", mx, my)) { st.wifi = !st.wifi; os.click(); }
+        UiKit.small(g, "Bluetooth: " + (st.bluetooth ? "вкл" : "выкл"), x + 6, y + 26, UiKit.TXT);
+        if (UiKit.button(g, x + w - 30, y + 23, 24, 10, st.bluetooth ? "Выкл" : "Вкл", mx, my)) { st.bluetooth = !st.bluetooth; os.click(); }
+        int ly = y + 38;
+        if (!st.wifi) {
+            UiKit.small(g, "Wi-Fi выключен.", x + 6, ly, UiKit.DANGER);
+            UiKit.small(g, "Список сетей недоступен.", x + 6, ly + 9, UiKit.TXT_DIM);
+            return;
+        }
+        for (int i = 0; i < NETS.length; i++) {
+            boolean hov = UiKit.in(mx, my, x + 4, ly, w - 8, 9);
+            if (hov || i == sel) g.fill(x + 4, ly - 1, x + w - 4, ly + 8, 0xFFDCE4F4);
+            UiKit.small(g, (i == sel ? "> " : "- ") + NETS[i], x + 6, ly, i == sel ? UiKit.ACCENT : UiKit.TXT);
+            ly += 10;
+            if (ly > y + h - 10) break;
+        }
+    }
+
+    @Override
+    public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+        LaptopState st = os.state();
+        if (UiKit.in(mx, my, x + w - 30, y + 11, 24, 10)) { st.wifi = !st.wifi; os.click(); return true; }
+        if (UiKit.in(mx, my, x + w - 30, y + 23, 24, 10)) { st.bluetooth = !st.bluetooth; os.click(); return true; }
+        if (st.wifi) {
+            int ly = y + 38;
+            for (int i = 0; i < NETS.length && ly <= y + h - 10; i++) {
+                if (UiKit.in(mx, my, x + 4, ly, w - 8, 9)) {
+                    sel = i;
+                    os.msg("Подключено: " + NETS[i]);
+                    os.click();
+                    return true;
+                }
+                ly += 10;
+            }
+        }
+        return false;
+    }
+}
+''', encoding='utf-8')
+          print('NetApp создан')
+          PYEOF
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -120,6 +320,19 @@ jobs:
 
       - name: Сборка
         run: gradle build --no-daemon
+
+      - name: Снимок проекта 2
+        if: always()
+        run: |
+          echo "===== LaptopScreen.java строки 150-586 ====="
+          sed -n '150,586p' src/main/java/com/example/laptop/client/LaptopScreen.java
+          echo "===== BrowserApp.java строки 150-234 ====="
+          sed -n '150,234p' src/main/java/com/example/laptop/client/apps/BrowserApp.java
+          for f in MolesApp NotepadApp PaintApp PongApp SettingsApp SnakeApp StoreApp; do
+            echo "===== $f.java ====="
+            cat "src/main/java/com/example/laptop/client/apps/$f.java"
+          done
+          echo "===== КОНЕЦ СНИМКА 2 ====="
 
       - name: Сохранить результат
         uses: actions/upload-artifact@v4
