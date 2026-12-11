@@ -413,4 +413,361 @@ jobs:
                       case "put":
                           st.bankMoney += 100;
                           log = "Внесено 100 КД. Баланс: " + st.bankMoney;
- 
+                          break;
+                      case "take":
+                          if (st.bankMoney >= 100) {
+                              st.bankMoney -= 100;
+                              log = "Снято 100 КД. Баланс: " + st.bankMoney;
+                          } else log = "Недостаточно средств!";
+                          break;
+                      case "credit":
+                          st.bankMoney += 1000;
+                          log = "Кредит одобрен: +1000 КД. Вирусы в подарок.";
+                          break;
+                      case "invest":
+                          if (st.bankMoney >= 50) {
+                              st.bankMoney -= 50;
+                              if (rng.nextInt(3) == 0) {
+                                  st.bankMoney += 200;
+                                  log = "Акции КозявкинИндастриз взлетели! +200 КД";
+                              } else log = "Инвестиция сгорела. -50 КД. Такова биржа.";
+                          } else log = "Нужно минимум 50 КД.";
+                          break;
+                  }
+                  os.click();
+              }
+
+              @Override
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  LaptopState st = os.state();
+                  g.fill(x, y, x + w, y + h, 0xFFFDF6E3);
+                  g.fill(x, y, x + w, y + 11, 0xFFB8860B);
+                  UiKit.small(g, "Козявкин Банк", x + 4, y + 2, 0xFF3A2A00);
+                  UiKit.small(g, "Баланс: " + st.bankMoney + " КД", x + 6, y + 16, UiKit.TXT);
+                  int half = (w - 12) / 2;
+                  String[] names = {"Внести 100", "Снять 100", "Кредит 1000", "Инвест 50"};
+                  for (int i = 0; i < names.length; i++) {
+                      int bx = x + 4 + (i % 2) * (half + 4);
+                      int byy = y + 28 + (i / 2) * 14;
+                      UiKit.button(g, bx, byy, half, 11, names[i], mx, my);
+                  }
+                  UiKit.smallWrapped(g, log, x + 6, y + h - 30, w - 12, UiKit.TXT_DIM);
+              }
+
+              @Override
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+                  int half = (w - 12) / 2;
+                  String[] acts = {"put", "take", "credit", "invest"};
+                  for (int i = 0; i < acts.length; i++) {
+                      int bx = x + 4 + (i % 2) * (half + 4);
+                      int byy = y + 28 + (i / 2) * 14;
+                      if (UiKit.in(mx, my, bx, byy, half, 11)) { act(acts[i]); return true; }
+                  }
+                  return false;
+              }
+          }
+          JAVAEOF
+          cat <<'JAVAEOF' > src/main/java/com/example/laptop/client/apps/NeuralApp.java
+          package com.example.laptop.client.apps;
+
+          import com.example.laptop.client.*;
+          import net.minecraft.client.gui.GuiGraphics;
+          import java.util.Random;
+
+          public class NeuralApp implements App {
+              private final OS os;
+              private final Random rng = new Random();
+              private String q = "";
+              private String a = "";
+              private int think = -1;
+              private static final String[] QS = {"Кто ты?", "Погода завтра?", "Расскажи анекдот", "Алмазы подорожают?"};
+              private static final String[][] AS = {
+                      {"Я Нейрокозявка 0.3.", "Учусь на вирусах и алмазах."},
+                      {"В Майнкрафте всегда солнце.", "Или крипер. Неясно."},
+                      {"Компьютер зашёл в бар.", "Бар завис. Компьютер перезагрузился."},
+                      {"Да. Потом упадут.", "Затем снова подорожают."}
+              };
+
+              public NeuralApp(OS os) { this.os = os; }
+
+              @Override
+              public void tick() {
+                  if (think < 0) return;
+                  think--;
+                  if (think == 0) {
+                      int i = 0;
+                      for (int k = 0; k < QS.length; k++) if (QS[k].equals(q)) i = k;
+                      a = AS[i][rng.nextInt(AS[i].length)];
+                      os.click();
+                  }
+              }
+
+              private void ask(String question) {
+                  q = question;
+                  a = "";
+                  think = 30 + rng.nextInt(30);
+                  os.click();
+              }
+
+              @Override
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  g.fill(x, y, x + w, y + h, 0xFFF6F0FA);
+                  UiKit.smallCenter(g, "Нейрокозявка 0.3", x + w / 2, y + 2, 0xFF8A4AB8);
+                  int by = y + 14;
+                  for (int i = 0; i < QS.length; i++) {
+                      UiKit.button(g, x + 4, by, w - 8, 11, QS[i], mx, my);
+                      by += 13;
+                  }
+                  int ay = by + 3;
+                  if (think >= 0) {
+                      String dots = "";
+                      for (int i = 0; i < 1 + (60 - think) / 15 % 4; i++) dots += ".";
+                      UiKit.small(g, "Думаю" + dots, x + 6, ay, UiKit.TXT_DIM);
+                  } else if (!a.isEmpty()) {
+                      UiKit.small(g, q, x + 6, ay, UiKit.ACCENT);
+                      UiKit.smallWrapped(g, a, x + 6, ay + 10, w - 12, UiKit.TXT);
+                  } else {
+                      UiKit.small(g, "Выбери вопрос выше.", x + 6, ay, UiKit.TXT_DIM);
+                  }
+              }
+
+              @Override
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+                  int by = y + 14;
+                  for (int i = 0; i < QS.length; i++) {
+                      if (UiKit.in(mx, my, x + 4, by, w - 8, 11)) { ask(QS[i]); return true; }
+                      by += 13;
+                  }
+                  return false;
+              }
+          }
+          JAVAEOF
+          echo "--- Патч 9: состояние, связи, реестр, иконки, вирусная автозагрузка ---"
+          python3 - <<'PYEOF'
+          import pathlib
+          root = pathlib.Path('src/main/java')
+
+          st = root / 'com/example/laptop/client/LaptopState.java'
+          t = st.read_text(encoding='utf-8')
+          if 'antivirusOn' not in t:
+              t = t.replace('public String notepadDoc = "";',
+                            'public String notepadDoc = "";\n'
+                            '    public boolean antivirusOn = true;\n'
+                            '    public boolean wifi = true;\n'
+                            '    public boolean bluetooth = false;\n'
+                            '    public int bankMoney = 500;\n'
+                            '    public int ghostCmd = 0;\n'
+                            '    public int ghostWin = -1;', 1)
+          if 'installed.add("browser");' not in t:
+              t = t.replace('installed.add("notepad");',
+                            'installed.add("notepad");\n'
+                            '        installed.add("browser");\n'
+                            '        installed.add("store");\n'
+                            '        installed.add("network");\n'
+                            '        installed.add("bank");\n'
+                            '        installed.add("neural");', 1)
+          st.write_text(t, encoding='utf-8')
+          print('LaptopState обновлён')
+
+          scr = root / 'com/example/laptop/client/LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+          if 'antivirusOn' not in t:
+              old = 'public void spawnVirus(String id) {\n        LaptopState st = state();'
+              new = old + '\n        if (st.antivirusOn) { msg("Антивирус Козявкин заблокировал " + AppRegistry.title(id)); return; }'
+              if old in t:
+                  t = t.replace(old, new, 1)
+                  print('spawnVirus получил защиту антивируса')
+              else:
+                  print('ВНИМАНИЕ: блок spawnVirus не найден')
+          if 'ghostCmd' not in t:
+              old = 'beep(SoundEvents.PLAYER_LEVELUP, 1.0f);'
+              new = old + '\n                    if (!st.viruses.isEmpty()) { openApp("terminal"); st.ghostWin = st.winIdSeq - 1; st.ghostCmd = 55; }'
+              if old in t:
+                  t = t.replace(old, new, 1)
+                  print('после загрузки с вирусом откроется командная строка')
+              else:
+                  print('ВНИМАНИЕ: якорь BOOT не найден')
+              old = 'if (st.toastTimer > 0) st.toastTimer--;'
+              new = old + '\n                if (st.ghostCmd > 0) { st.ghostCmd--; if (st.ghostCmd == 0) { for (int i = st.windows.size() - 1; i >= 0; i--) if (st.windows.get(i).id == st.ghostWin) st.windows.remove(i); } }'
+              if old in t:
+                  t = t.replace(old, new, 1)
+                  print('призрачное окно будет закрываться само')
+              else:
+                  print('ВНИМАНИЕ: якорь DESKTOP не найден')
+          scr.write_text(t, encoding='utf-8')
+
+          br = root / 'com/example/laptop/client/apps/BrowserApp.java'
+          t = br.read_text(encoding='utf-8')
+          if 'Нет подключения к интернету' not in t:
+              old = '        g.fill(x, y, x + w, y + h, 0xFFF4F4F8);'
+              if old in t:
+                  new = old + '\n        if (!os.state().wifi) {\n            UiKit.smallCenter(g, "Нет подключения к интернету", x + w / 2, y + h / 2, 0xFF888888);\n            return;\n        }'
+                  t = t.replace(old, new, 1)
+                  print('BrowserApp получил проверку Wi-Fi')
+              else:
+                  print('ВНИМАНИЕ: строка fill в BrowserApp не найдена')
+          if 'overScam' not in t:
+              anchor = 'public class BrowserApp implements App {'
+              if anchor in t:
+                  t = t.replace(anchor, anchor + '\n    private boolean overScam = false;', 1)
+              if 'if (click) onClickDownload();' in t:
+                  t = t.replace('if (click) onClickDownload();',
+                                'if (click && !overScam) { overScam = true; onClickDownload(); } else if (!click) overScam = false;', 1)
+                  print('кнопка СКАЧАТЬ теперь не дребезжит')
+              else:
+                  print('ВНИМАНИЕ: кнопка скачивания не найдена')
+          br.write_text(t, encoding='utf-8')
+
+          reg = root / 'com/example/laptop/client/apps/AppRegistry.java'
+          t = reg.read_text(encoding='utf-8')
+          if 'case "network"' not in t:
+              t = t.replace('case "settings": return new SettingsApp(os);',
+                            'case "settings": return new SettingsApp(os);\n            case "network": return new NetApp(os);\n            case "bank": return new BankApp(os);\n            case "neural": return new NeuralApp(os);', 1)
+              t = t.replace('case "settings": return "Настройки";',
+                            'case "settings": return "Настройки";\n            case "network": return "Сети";\n            case "bank": return "Козявкин Банк";\n            case "neural": return "Нейросеть";', 1)
+              t = t.replace('case "settings": return 0xFF7A7A8A;',
+                            'case "settings": return 0xFF7A7A8A;\n            case "network": return 0xFF3A6ED0;\n            case "bank": return 0xFFC9A227;\n            case "neural": return 0xFF8A4AB8;', 1)
+              t = t.replace('case "settings": return "i";',
+                            'case "settings": return "i";\n            case "network": return "W";\n            case "bank": return "B";\n            case "neural": return "N";', 1)
+              t = t.replace('"settings", "pong"', '"settings", "network", "bank", "neural", "pong"', 1)
+              reg.write_text(t, encoding='utf-8')
+              print('AppRegistry: добавлены network, bank, neural')
+          else:
+              print('новые приложения уже в реестре')
+
+          uk = root / 'com/example/laptop/client/UiKit.java'
+          t = uk.read_text(encoding='utf-8')
+          if 'public static void icon(' not in t:
+              ICON = '''    public static void icon(GuiGraphics g, String id, int x, int y, int s) {
+        String[] art = artOf(id);
+        int cell = Math.max(1, s / 8);
+        for (int r = 0; r < art.length; r++) {
+            for (int c = 0; c < art[r].length(); c++) {
+                int col = artColor(art[r].charAt(c));
+                if (col != 0) {
+                    g.fill(x + c * cell, y + r * cell, x + (c + 1) * cell, y + (r + 1) * cell, col);
+                }
+            }
+        }
+    }
+
+    private static int artColor(char ch) {
+        switch (ch) {
+            case 'B': return 0xFF2E5EAA;
+            case 'G': return 0xFF2E8B57;
+            case 'R': return 0xFFC81E1E;
+            case 'Y': return 0xFFF5C518;
+            case 'K': return 0xFF1A1A2E;
+            case 'W': return 0xFFF5F5FA;
+            case 'g': return 0xFF8A8FA0;
+            case 'O': return 0xFFE88A2E;
+            case 'b': return 0xFF8A5A2E;
+            case 'P': return 0xFF8A4AB8;
+            case 'C': return 0xFF3AC8C8;
+            default: return 0;
+        }
+    }
+
+    private static String[] artOf(String id) {
+        switch (id) {
+            case "browser":
+                return new String[]{"..BBBB..", ".BWBBWB.", "BWBBBBWB", "BBBWWBBB", "BBBWWBBB", "BWBBBBWB", ".BWBBWB.", "..BBBB.."};
+            case "store":
+                return new String[]{"..K..K..", "..KKKK..", ".GGGGGG.", "GGGGGGGG", "GGGWWGGG", "GGGWWGGG", "GGGGGGGG", ".GGGGGG."};
+            case "taskmgr":
+                return new String[]{"gg......", "gg..gg..", "gg..gg..", "gg..gggg", "gg..gggg", "gg..gggg", "gg..gggg", "........"};
+            case "antivirus":
+                return new String[]{".GGGGGG.", "GGGGGGGG", "GGWWWWGG", "GGWKKWGG", "GGWKKWGG", "GGGGWWGG", ".GGGGGG.", "..GGGG.."};
+            case "notepad":
+                return new String[]{".WWWWWW.", ".WKKKKW.", ".WWWWWW.", ".WKKKWW.", ".WWWWWWW", ".WKKW.W.", ".WWWWWW.", "........"};
+            case "terminal":
+                return new String[]{"KKKKKKKK", "KKKKKKKK", "KGGKKKKK", "KKGKKKKK", "KGGKKKKK", "KKGKKKKK", "KKKKKKKK", "KKKKKKKK"};
+            case "snake":
+                return new String[]{"........", ".GGGG...", "....G...", ".GGGG...", "G.......", "G.GGGG..", "...GGG..", "........"};
+            case "mines":
+                return new String[]{"..gg....", ".gggg...", "..RR....", "RRRRRR..", "..RR....", ".gggg...", "..gg....", "........"};
+            case "moles":
+                return new String[]{"........", "...bb...", "..bbbb..", ".bbbbbb.", "bbWbbWbb", "bbbbbbbb", "bbbbbbbb", "........"};
+            case "calc":
+                return new String[]{"KKKKKKKK", "KWWWWWWK", "KWWWWWWK", "KWWWWWWK", "KgKgKgKK", "KgKgKgKK", "KgKgKgKK", "KKKKKKKK"};
+            case "paint":
+                return new String[]{"KKKKKKK.", "KRRYYG.K", "KWBBPP.K", "KWKKKKK.", "K.......", ".K......", "........", "........"};
+            case "settings":
+                return new String[]{"..g..g..", ".gggggg.", "..WWWW..", "ggWWWWgg", "ggWWWWgg", "..WWWW..", ".gggggg.", "..g..g.."};
+            case "pong":
+                return new String[]{"W....RW.", "W..Y.RW.", "W..Y.RW.", "W....RW.", "W..Y.RW.", "W..Y.RW.", "W....RW.", "........"};
+            case "network":
+                return new String[]{"..CCCC..", ".C....C.", "C......C", "........", "...CC...", "....C...", "........", "........"};
+            case "bank":
+                return new String[]{"..YYYY..", ".YYYYYY.", "YYYYYYYY", ".Y..Y.Y.", ".Y..Y.Y.", ".Y..Y.Y.", ".Y..Y.Y.", "YYYYYYYY"};
+            case "neural":
+                return new String[]{"P..P..P.", ".gg.gg..", "P..P..P.", "...gg...", "P..P..P.", ".gg.gg..", "P..P..P.", "........"};
+            case "cheat":
+                return new String[]{"..RRRR..", ".RRRRRR.", ".RWRRWR.", ".RRRRRR.", "..RRRR..", "...RR...", "..RRRR..", "........"};
+            case "diamonds":
+                return new String[]{"..OOOO..", ".OOOOOO.", ".OWOOWO.", ".OOOOOO.", "..OOOO..", "...OO...", "..OOOO..", "........"};
+            default:
+                return new String[]{"gggggggg", "g......g", "g.KKKK.g", "g.K..K.g", "g.KKKK.g", "g......g", "gggggggg", "........"};
+        }
+    }
+}
+'''
+              t = t.rstrip()
+              t = t[:-1] + ICON
+              uk.write_text(t, encoding='utf-8')
+              print('UiKit получил метод icon() - пиксельные иконки для всех приложений')
+          else:
+              print('icon() уже есть')
+          PYEOF
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.1.1'
+          cache-disabled: true
+
+      - name: Сборка
+        run: gradle build --no-daemon
+
+      - name: Где лежит jar
+        if: always()
+        run: |
+          echo "===== Все jar-файлы в репозитории ====="
+          find . -name "*.jar" -not -path "./.git/*" || true
+          echo "===== build/libs ====="
+          ls -la build/libs 2>/dev/null || echo "папки build/libs нет"
+          echo "===== unpacked/build/libs ====="
+          ls -la unpacked/build/libs 2>/dev/null || echo "папки unpacked/build/libs нет"
+
+      - name: Снимок проекта 2
+        if: always()
+        run: |
+          echo "===== LaptopScreen.java строки 150-586 ====="
+          sed -n '150,586p' src/main/java/com/example/laptop/client/LaptopScreen.java
+          echo "===== BrowserApp.java строки 150-234 ====="
+          sed -n '150,234p' src/main/java/com/example/laptop/client/apps/BrowserApp.java
+          for f in MolesApp NotepadApp PongApp SettingsApp SnakeApp StoreApp; do
+            echo "===== $f.java ====="
+            cat "src/main/java/com/example/laptop/client/apps/$f.java"
+          done
+          echo "===== КОНЕЦ СНИМКА 2 ====="
+
+      - name: Сбор jar в artifacts
+        if: always()
+        run: |
+          mkdir -p artifacts
+          find . -path ./unpacked -prune -o -name "*.jar" -print -exec cp {} artifacts/ \; || true
+          ls -la artifacts
+          COUNT=$(ls artifacts/*.jar 2>/dev/null | wc -l)
+          echo "Найдено jar: $COUNT"
+          if [ "$COUNT" -eq 0 ]; then
+            echo "ОШИБКА: ни одного jar не найдено"
+            exit 1
+          fi
+
+      - name: Сохранить результат
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: laptopmod-jar
+          path: artifacts/*.jar
+          if-no-files-found: error
