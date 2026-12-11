@@ -138,8 +138,8 @@ jobs:
                       '        return "";',
                       "    }",
                   ])
-                  t = t.rstrip()
-                  t = t[:-1] + '\n' + KC + '\n'
+                  i2 = t.rfind('}')
+                  t = t[:i2] + KC.rstrip() + '\n' + t[i2:]
                   uk.write_text(t, encoding='utf-8')
                   print('keyChar добавлен')
 
@@ -163,8 +163,8 @@ jobs:
                   if a in t:
                       t = t.replace(a, a + '\n' + F, 1)
                   else:
-                      t = t.rstrip()
-                      t = t[:-1] + '\n' + F + '\n}\n'
+                      i2 = t.rfind('}')
+                      t = t[:i2] + F.rstrip() + '\n' + t[i2:]
                       print('поля добавлены в конец класса')
               b = 'installed.add("notepad");'
               if b in t and 'installed.add("files");' not in t:
@@ -726,8 +726,8 @@ jobs:
                       "        }",
                       "    }",
                   ])
-                  t = t.rstrip()
-                  t = t[:-1] + '\n' + ICON + '\n'
+                  i2 = t.rfind('}')
+                  t = t[:i2] + ICON.rstrip() + '\n' + t[i2:]
                   uk.write_text(t, encoding='utf-8')
                   print('иконки добавлены в UiKit')
               else:
