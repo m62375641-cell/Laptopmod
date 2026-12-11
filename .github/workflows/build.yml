@@ -39,7 +39,6 @@ jobs:
           sed -i 's/import net.minecraft.world.level.material.Material;/import net.minecraft.world.level.material.MapColor;/' $F
           sed -i 's/Properties.of(Material.METAL)/Properties.of().mapColor(MapColor.METAL)/' $F
           sed -i 's/\.asItemStack()/.getDefaultInstance()/' $F
-          echo "--- Патч 2: PaintApp (будет заменён целиком ниже) ---"
           echo "--- Патч 3: звуки-призраки ---"
           sed -i 's/SoundEvents.ENTITY_CREEPER_PRIMED/SoundEvents.ANVIL_LAND/g' src/main/java/com/example/laptop/client/LaptopScreen.java
           sed -i 's/SoundEvents.ENTITY_ZOMBIE_AMBIENT/SoundEvents.ANVIL_LAND/g' src/main/java/com/example/laptop/client/LaptopScreen.java
@@ -283,7 +282,7 @@ jobs:
               private int[][] px;
               private int cols = 0, rows = 0;
               private int color = 0;
-              private int tool = 0; // 0 кисть, 1 ластик, 2 заливка
+              private int tool = 0;
               private boolean painting = false;
 
               public PaintApp(OS os) { this.os = os; }
@@ -412,4 +411,6 @@ jobs:
                   LaptopState st = os.state();
                   switch (what) {
                       case "put":
-                    
+                          st.bankMoney += 100;
+                          log = "Внесено 100 КД. Баланс: " + st.bankMoney;
+ 
