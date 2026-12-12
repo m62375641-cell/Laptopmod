@@ -832,6 +832,42 @@ jobs:
               else:
                   print('PaintApp: замена не сработала — пришли лог шага')
           PYEOF
+      - name: Обёртка звуков в Holder
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          root = Path('src/main/java/com/example/laptop/client')
+          scr = root / 'LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+
+          # эти звуки в 1.20.1 - простые SoundEvent, beep ждёт Holder<SoundEvent>
+          PLAIN = ['ANVIL_LAND', 'EXPERIENCE_ORB_PICKUP', 'CREEPER_PRIMED',
+                   'PLAYER_LEVELUP', 'ZOMBIE_AMBIENT', 'VILLAGER_NO']
+          pat = r'SoundEvents\.(' + '|'.join(PLAIN) + r')\b'
+          t, n = re.subn(pat, r'Holder.direct(SoundEvents.\1)', t)
+          print('обёрнуто вызовов:', n)
+
+          # на всякий случай сниму двойную обёртку, если она вдруг получилась
+          t = t.replace('Holder.direct(Holder.direct(', 'Holder.direct(')
+
+          # импорт Holder, если его ещё нет
+          if 'import net.minecraft.core.Holder;' not in t:
+              m = re.search(r'import\s+net\.minecraft\.[^;]+;', t)
+              if m:
+                  t = t[:m.start()] + 'import net.minecraft.core.Holder;\n' + t[m.start():]
+                  print('импорт Holder добавлен')
+              else:
+                  t = 'import net.minecraft.core.Holder;\n' + t
+                  print('импорт Holder добавлен в начало файла')
+
+          scr.write_text(t, encoding='utf-8')
+          print('=== проверка: строки с beep ===')
+          for line in t.splitlines():
+              if 'beep(' in line:
+                  print(line.strip())
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
