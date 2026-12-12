@@ -945,7 +945,14 @@ jobs:
           '''
           (apps / 'ExtraApps.java').write_text(EXTRA, encoding='utf-8')
           print('ExtraApps записан: проводник, почта, музыка, козявограм, система')
-
+      - name: Фикс типов my0
+        run: |
+          F=src/main/java/com/example/laptop/client/LaptopScreen.java
+          sed -i 's/2, my0, 100, mh/2, (int) my0, 100, mh/' "$F"
+          sed -i 's/int ey = my0 + 3/int ey = (int) my0 + 3/g' "$F"
+          echo "=== строки с my0 после фикса ==="
+          grep -n "my0" "$F" | head -10
+          
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.1.1'
