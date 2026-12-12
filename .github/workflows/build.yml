@@ -868,6 +868,239 @@ jobs:
               if 'beep(' in line:
                   print(line.strip())
           PYEOF
+      - name: Пуск и Ренсом в магазине
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          root = Path('src/main/java/com/example/laptop/client')
+
+          def w(p, s): p.write_text(s, encoding='utf-8')
+
+          def meth_end(s, i):
+              j = s.find('{', i)
+              if j < 0: return -1
+              d = 0
+              for k in range(j, len(s)):
+                  if s[k] == '{': d += 1
+                  elif s[k] == '}':
+                      d -= 1
+                      if d == 0: return k + 1
+              return -1
+
+          # --- 1) звуки: Holder.direct ---
+          scr = root / 'LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+          PL = 'ANVIL_LAND|EXPERIENCE_ORB_PICKUP|CREEPER_PRIMED|PLAYER_LEVELUP|ZOMBIE_AMBIENT|VILLAGER_NO'
+          t = re.sub(r'Holder\.direct\((SoundEvents\.(?:' + PL + r'))\)', r'\1', t)
+          t, n = re.subn(r'SoundEvents\.(' + PL + r')\b', r'Holder.direct(SoundEvents.\1)', t)
+          print('звуки обёрнуты:', n)
+          if 'import net.minecraft.core.Holder;' not in t:
+              m = re.search(r'import\s+net\.minecraft\.[^;]+;', t)
+              t = (t[:m.start()] + 'import net.minecraft.core.Holder;\n' + t[m.start():]) if m else ('import net.minecraft.core.Holder;\n' + t)
+
+          # --- 2) PaintApp.key -> keyPos ---
+          pa = root / 'apps' / 'PaintApp.java'
+          if pa.exists():
+              p = pa.read_text(encoding='utf-8')
+              p2 = re.sub(r'\bkey\s*\(', 'keyPos(', p)
+              if p2 != p: w(pa, p2); print('PaintApp.key переименован')
+
+          # --- 3) LaptopState: поле startOpen ---
+          stf = root / 'LaptopState.java'
+          sx = stf.read_text(encoding='utf-8')
+          if 'startOpen' not in sx:
+              i = sx.rfind('}')
+              sx = sx[:i] + '\n    public boolean startOpen = false;\n' + sx[i:]
+              w(stf, sx); print('startOpen добавлено')
+
+          # --- 4) AppRegistry: список приложений и case ransom ---
+          arf = root / 'apps' / 'AppRegistry.java'
+          a = arf.read_text(encoding='utf-8')
+          case_ok = True
+          if 'case "ransom"' not in a:
+              mcr = re.search(r'(?:static\s+)?\w+\s+create\s*\(([^)]*)\)', a)
+              ps = re.findall(r'(?:String|OS)\s+(\w+)', mcr.group(0)) if mcr else []
+              if mcr and len(ps) >= 2:
+                  mc = re.search(r'\n(\s*)case\s+"', a[mcr.end():])
+                  if mc:
+                      pos = mcr.end() + mc.start() + 1
+                      a = a[:pos] + '%scase "ransom": return new RansomApp(%s);\n' % (mc.group(1), ps[1]) + a[pos:]
+                      w(arf, a); print('case ransom добавлен')
+                  else:
+                      case_ok = False; print('ВНИМАНИЕ: switch не найден в create')
+              else:
+                  case_ok = False; print('ВНИМАНИЕ: сигнатура create не распознана')
+          else:
+              print('case ransom уже есть')
+
+          # --- 5) StartMenu.java ---
+          a = arf.read_text(encoding='utf-8')
+          allids = []
+          for m in re.finditer(r'case\s+"(\w+)"\s*:', a):
+              if m.group(1) not in allids: allids.append(m.group(1))
+          if case_ok and 'ransom' not in allids: allids.insert(0, 'ransom')
+          if 'start' in allids: allids.remove('start')
+          nm = dict(re.findall(r'case\s+"(\w+)"\s*:\s*return\s+"([^"]*)"', a))
+          nm.setdefault('ransom', 'Ренсом')
+          w(root / 'StartMenu.java', '''package com.example.laptop.client;
+
+          public class StartMenu {
+              public static final String[] IDS = {%s};
+              public static final String[] NAMES = {%s};
+              public static String[] ids() { return IDS; }
+              public static String name(String id) {
+                  for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return NAMES[i];
+                  return id;
+              }
+          }
+          ''' % (', '.join('"%s"' % i for i in allids), ', '.join('"%s"' % nm.get(i, i) for i in allids)))
+          print('StartMenu.java:', allids)
+
+          # --- 6) RansomApp.java: заглушки берём из интерфейса App ---
+          apf = root / 'App.java'
+          sigs = []
+          if apf.exists():
+              at = apf.read_text(encoding='utf-8')
+              for m in re.finditer(r'\b(?:default\s+)?([\w<>\[\], .]+?)\s+(\w+)\s*\(([^)]*)\)\s*;', at):
+                  sigs.append((m.group(1).strip(), m.group(2), m.group(3).strip()))
+          print('методы App:', [x[1] for x in sigs])
+          def dv(r):
+              return {'boolean': 'false', 'int': '0', 'long': '0L', 'float': '0f', 'double': '0.0', 'String': '""'}.get(r)
+          stubs = []
+          for rt, n2, ag in sigs:
+              if n2 in ('tick', 'render', 'click'): continue
+              d = dv(rt)
+              stubs.append('    public %s %s(%s) { %s }' % (rt, n2, ag, ('return ' + d) if d else ''))
+          w(root / 'apps' / 'RansomApp.java', '''package com.example.laptop.client.apps;
+
+          import com.example.laptop.client.*;
+          import net.minecraft.client.gui.GuiGraphics;
+
+          public class RansomApp implements App {
+              private final OS os;
+              private boolean armed = true;
+              RansomApp(OS o) { os = o; }
+              public void tick() { if (armed) { armed = false; Ransom.trigger(os); } }
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  g.fill(x, y, x + w, y + h, 0xFF1A0000);
+                  UiKit.smallCenter(g, "РЕНСОМ", x + w / 2, y + h / 2 - 10, 0xFFFF4040);
+                  UiKit.smallCenter(g, "Захват системы...", x + w / 2, y + h / 2 + 4, 0xFFFFC0C0);
+              }
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) { return true; }
+          %s
+          }
+          ''' % '\n'.join(stubs))
+          print('RansomApp.java создан')
+
+          # --- 7) StoreApp: товар Ренсом + триггер при установке ---
+          s2 = root / 'apps' / 'StoreApp.java'
+          s = s2.read_text(encoding='utf-8')
+          if '"ransom"' not in s:
+              m = re.search(r'items\.add\(\s*new\s+Item\(\s*(.*?)\s*\)\s*\)\s*;', s)
+              if m:
+                  ags = [x.strip() for x in m.group(1).split(',')]
+                  if len(ags) >= 4:
+                      na = ags[:4]
+                      na[0] = '"ransom"'
+                      for ix, val in ((1, 'Ренсом (вирус)'), (2, 'НЕ устанавливай. Серьёзно.')):
+                          if na[ix].startswith('"'): na[ix] = '"%s"' % val
+                      line = '        items.add(new Item(%s));' % ', '.join(na)
+                      s = s[:m.end()] + '\n' + line + s[m.end():]
+                      print('Item ransom добавлен:', line.strip())
+                  else:
+                      print('ВНИМАНИЕ: у Item аргументов:', len(ags))
+              else:
+                  print('ВНИМАНИЕ: items.add(new Item(...)) не найден')
+          m2 = re.search(r'\n(\s*)(\w+)\.(\w+)\s*=\s*true\s*;', s)
+          if m2 and 'Ransom.trigger' not in s:
+              mid = re.search(r'class\s+Item[^{]*\{.*?String\s+(\w+)\s*;', s, re.S)
+              idf = mid.group(1) if mid else 'id'
+              pos = m2.start() + 1
+              s = s[:pos] + '%sif ("ransom".equals(%s.%s)) Ransom.trigger(os);\n' % (m2.group(1), m2.group(2), idf) + s[pos:]
+              if 'com.example.laptop.client.Ransom' not in s and 'com.example.laptop.client.*' not in s:
+                  mi = re.search(r'^import\s+com\.example\.laptop\.client\.[^;]+;', s, re.M)
+                  s = (s[:mi.start()] + 'import com.example.laptop.client.Ransom;\n' + s[mi.start():]) if mi else s
+              print('триггер при установке добавлен')
+          elif 'Ransom.trigger' in s:
+              print('триггер установки уже есть')
+          else:
+              print('место установки не найдено — Ренсом запустится при открытии из Пуска')
+          w(s2, s)
+
+          # --- 8) LaptopScreen: кнопка и панель Пуск ---
+          mrend = re.search(r'public void render\s*\(\s*GuiGraphics\s+(\w+)', t)
+          gv = mrend.group(1) if mrend else 'g'
+          START = '''        // ===== ПУСК =====
+          {
+              LaptopState zst = this.state();
+              UiKit.button(%G%, 2, this.height - 14, 62, 12, "Приложения", -100, -100);
+              if (zst.startOpen) {
+                  String[] zids = StartMenu.ids();
+                  int zsh = zids.length * 13 + 6;
+                  int zsy = this.height - 14 - 4 - zsh;
+                  %G%.fill(2, zsy, 130, this.height - 16, 0xF01A1A2E);
+                  %G%.fill(2, zsy, 130, zsy + 1, 0xFF6688FF);
+                  for (int zi = 0; zi < zids.length; zi++) {
+                      UiKit.small(%G%, StartMenu.name(zids[zi]), 8, zsy + 3 + zi * 13 + 2, 0xFFFFFFFF);
+                  }
+              }
+          }
+          '''.replace('%G%', gv)
+          i = t.find('Ransom.render(')
+          if i >= 0:
+              ls = t.rfind('\n', 0, i) + 1
+              t = t[:ls] + START + t[ls:]
+              print('панель Пуск добавлена в render')
+          elif mrend:
+              e = meth_end(t, mrend.start())
+              t = t[:e - 1] + START + '    ' + t[e - 1:]
+              print('панель Пуск добавлена в конец render')
+
+          mp = re.search(r'public boolean mouseClicked\s*\(([^)]*)\)', t)
+          dn = [a or b for a, b in re.findall(r'double\s+(\w+)|int\s+(\w+)', mp.group(1))] if mp else []
+          dx = dn[0] if len(dn) > 0 else 'mouseX'
+          dy = dn[1] if len(dn) > 1 else 'mouseY'
+          mapp = re.search(r'(\w+)\s*=\s*AppRegistry\.create\(', t)
+          appv = mapp.group(1) if mapp else None
+          print('переменная открытия:', appv or 'НЕ НАЙДЕНА — клики по списку закроют меню')
+          opn = ('%s = AppRegistry.create(zids[zi], this);' % appv) if appv else 'this.msg("Открытие: механизм не найден");'
+          CLICK = '''        // ===== ПУСК: клики =====
+          {
+              LaptopState zst = this.state();
+              int zmx = (int) %X%;
+              int zmy = (int) %Y%;
+              if (UiKit.in(zmx, zmy, 2, this.height - 14, 62, 12)) { zst.startOpen = !zst.startOpen; this.click(); return true; }
+              if (zst.startOpen) {
+                  String[] zids = StartMenu.ids();
+                  int zsh = zids.length * 13 + 6;
+                  int zsy = this.height - 14 - 4 - zsh;
+                  for (int zi = 0; zi < zids.length; zi++) {
+                      if (UiKit.in(zmx, zmy, 2, zsy + 3 + zi * 13, 128, 12)) {
+                          zst.startOpen = false;
+                          %OP%
+                          this.click();
+                          return true;
+                      }
+                  }
+                  if (!UiKit.in(zmx, zmy, 2, zsy, 130, this.height - zsy)) zst.startOpen = false;
+              }
+          }
+          '''.replace('%X%', dx).replace('%Y%', dy).replace('%OP%', opn)
+          i = t.find('if (Ransom.active(this))')
+          if i >= 0:
+              le = t.find('\n', i) + 1
+              t = t[:le] + CLICK + t[le:]
+              print('клики Пуска добавлены (после перехвата Ренсома)')
+          elif mp:
+              o = t.find('{', mp.start())
+              t = t[:o + 1] + '\n' + CLICK + t[o + 1:]
+              print('клики Пуска добавлены в начало mouseClicked')
+
+          w(scr, t)
+          print('LaptopScreen.java обновлён')
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
