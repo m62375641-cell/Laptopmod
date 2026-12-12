@@ -1101,6 +1101,58 @@ jobs:
           w(scr, t)
           print('LaptopScreen.java обновлён')
           PYEOF
+      - name: Фикс открытия из Пуска
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          scr = Path('src/main/java/com/example/laptop/client/LaptopScreen.java')
+          t = scr.read_text(encoding='utf-8')
+
+          BAD = 'app = AppRegistry.create(zids[zi], this);'
+          if BAD not in t:
+              print('старая строка не найдена — возможно, уже исправлено')
+          else:
+              # как в классе хранится активное приложение?
+              field = None
+              m = re.search(r'\b(?:private|public|protected)?\s*App\s+(\w+)\s*;', t)
+              if m:
+                  field = m.group(1)
+                  print('поле активного приложения:', field)
+              # есть ли метод вида openApp/setApp/showApp?
+              meth = None
+              mm = re.search(r'\b(?:private|public|protected)?\s*void\s+((?:open|set|show|launch|start)\w*[Aa]pp\w*)\s*\(\s*(?:App|String)\s', t)
+              if mm:
+                  meth = mm.group(1)
+                  print('метод открытия:', meth)
+
+              if meth:
+                  NEW = 'this.%s(AppRegistry.create(zids[zi], this));' % meth
+              elif field:
+                  NEW = 'this.%s = AppRegistry.create(zids[zi], this);' % field
+              else:
+                  NEW = 'App zapp = AppRegistry.create(zids[zi], this); zapp.tick();'
+
+              t = t.replace(BAD, NEW)
+              print('строка открытия заменена на:', NEW)
+
+              if 'import com.example.laptop.client.apps.App;' not in t:
+                  m = re.search(r'import\s+com\.example\.laptop\.client\.apps\.[^;]+;', t)
+                  if m:
+                      t = t[:m.start()] + 'import com.example.laptop.client.apps.App;\n' + t[m.start():]
+                      print('импорт App добавлен')
+                  elif 'import com.example.laptop.client.apps.*;' not in t:
+                      mi = re.search(r'import\s+net\.minecraft\.[^;]+;', t)
+                      t = (t[:mi.start()] + 'import com.example.laptop.client.apps.App;\n' + t[mi.start():]) if mi else ('import com.example.laptop.client.apps.App;\n' + t)
+                      print('импорт App добавлен')
+
+              scr.write_text(t, encoding='utf-8')
+              print('=== строки с AppRegistry.create ===')
+              for line in t.splitlines():
+                  if 'AppRegistry.create' in line:
+                      print(line.strip())
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
