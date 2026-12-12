@@ -1595,6 +1595,35 @@ jobs:
           w(rf, r)
           print('Ransom.java обновлён')
           PYEOF
+      - name: Фикс return в настройках
+        run: |
+          python3 - <<'PYEOF'
+          from pathlib import Path
+
+          f = Path('src/main/java/com/example/laptop/client/apps/SettingsApp.java')
+          t = f.read_text(encoding='utf-8')
+
+          BAD = 'if (UiKit.in(mx, my, x + 4, y + h - 14, w - 8, 10)) { sst.startOn = !sst.startOn; os.click(); return true; }'
+          GOOD = 'if (UiKit.in(mx, my, x + 4, y + h - 14, w - 8, 10)) { sst.startOn = !sst.startOn; os.click(); }'
+          if BAD in t:
+              t = t.replace(BAD, GOOD)
+              print('return true убран — клик без возврата')
+          elif GOOD in t:
+              print('уже исправлено')
+          else:
+              # на случай, если имена переменных чуть другие — чиним любой return в похожей строке
+              import re
+              t2, n = re.subn(r'(\{[^{}\n]*startOn\s*=\s*!sst\.startOn[^{}\n]*?)\s*return\s+(true|false);\s*\}',
+                              r'\1}', t)
+              print('замена по шаблону:', n)
+              t = t2
+
+          f.write_text(t, encoding='utf-8')
+          print('=== строки с startOn ===')
+          for line in t.splitlines():
+              if 'startOn' in line:
+                  print(line.strip())
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
