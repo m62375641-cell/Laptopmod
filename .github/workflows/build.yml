@@ -62,9 +62,6 @@ jobs:
           S = 'com/example/laptop/client/LaptopScreen.java'
           P('com/example/laptop/LaptopMod.java', 'Properties.of(Material.METAL)', 'Properties.of().mapColor(MapColor.METAL)', 'цвет блока')
           P('com/example/laptop/LaptopMod.java', '.asItemStack()', '.getDefaultInstance()', 'itemstack')
-          P(S, 'SoundEvents.ENTITY_CREEPER_PRIMED', 'SoundEvents.ANVIL_LAND', 'звук 1')
-          P(S, 'SoundEvents.ENTITY_ZOMBIE_AMBIENT', 'SoundEvents.ANVIL_LAND', 'звук 2')
-          P(S, 'SoundEvents.ENTITY_VILLAGER_NO', 'SoundEvents.EXPERIENCE_ORB_PICKUP', 'звук 3')
           P(S, 'if (st.antivirusOn) { msg("Антивирус Козявкин заблокировал " + id); return; }', 'if (st.installed.contains("antivirus") && st.antivirusOn) { msg("Антивирус Козявкин заблокировал " + id); return; }', 'антивирус опционален')
 
           f = root / S
@@ -98,30 +95,23 @@ jobs:
                           break
                   f.write_text(''.join(ls), encoding='utf-8')
                   print('яркость:', ok)
-
-          for p in sorted(root.rglob('*.java')):
-              t = p.read_text(encoding='utf-8')
-              o = t
-              t = re.sub(r'\+=\s*keyCode\b', '+= UiKit.keyChar(keyCode)', t)
-              t = re.sub(r'\+=\s*\(\s*char\s*\)\s*keyCode', '+= UiKit.keyChar(keyCode)', t)
-              t = t.replace('String.valueOf(keyCode)', 'UiKit.keyChar(keyCode)')
-              t = re.sub(r'""\s*\+\s*keyCode\b', 'UiKit.keyChar(keyCode)', t)
-              m = re.search(r'\bvoid\s+beep\s*\(([^)]*)\)', t)
-              if m:
-                  pr = [x.strip() for x in m.group(1).split(',') if x.strip()]
-                  np = ['SoundEvent ' + x.split('>')[-1].strip() if '<' in x else x for x in pr]
-                  t = t[:m.start(1)] + ', '.join(np) + t[m.end(1):]
-              if 'SoundEvent ' in t and 'import net.minecraft.sounds.SoundEvent;' not in t:
-                  if 'import net.minecraft.sounds.SoundEvents;' in t:
-                      t = t.replace('import net.minecraft.sounds.SoundEvents;', 'import net.minecraft.sounds.SoundEvents;\nimport net.minecraft.sounds.SoundEvent;', 1)
-                  else:
-                      t = t.replace('package ', 'import net.minecraft.sounds.SoundEvent;\npackage ', 1)
-              t = t.replace('SoundEvents.UI_BUTTON_CLICK,', 'SoundEvents.UI_BUTTON_CLICK.value(),')
-              t = t.replace('SoundEvents.NOTE_BLOCK_PLING,', 'SoundEvents.NOTE_BLOCK_PLING.value(),')
-              if t != o:
-                  print('патч:', p.name)
-              p.write_text(t, encoding='utf-8')
-          print('клавиатура: набор цифрами исправлен')
+              t = f.read_text(encoding='utf-8')
+              if re.search(r'\bhit\s*\(', t) is None:
+                  rt = 'boolean'
+                  osf = root / 'com/example/laptop/client/OS.java'
+                  if osf.exists():
+                      mm = re.search(r'\b(\w+)\s+hit\s*\(', osf.read_text(encoding='utf-8'))
+                      if mm:
+                          rt = mm.group(1)
+                  rdef = 'false' if rt == 'boolean' else ('0' if rt in ('int', 'double', 'float', 'long') else '')
+                  i2 = t.rfind('}')
+                  t = t[:i2] + '    @Override\n    public ' + rt + ' hit(double a, double b, int c, int d, int e, int f) { return ' + rdef + '; }\n' + t[i2:]
+                  f.write_text(t, encoding='utf-8')
+                  print('hit-заглушка добавлена (' + rt + ')')
+              else:
+                  print('hit уже реализован')
+          else:
+              print('ВНИМАНИЕ: LaptopScreen.java не найден')
 
           uk = root / 'com/example/laptop/client/UiKit.java'
           if uk.exists():
@@ -173,79 +163,104 @@ jobs:
               print('LaptopState ок')
           else:
               print('ВНИМАНИЕ: LaptopState.java не найден')
+
+          dedupDecl = 'int my0 = height - 12 - mh;'
+          for p in sorted(root.rglob('*.java')):
+              t = p.read_text(encoding='utf-8')
+              o = t
+              t = re.sub(r'\+=\s*keyCode\b', '+= UiKit.keyChar(keyCode)', t)
+              t = re.sub(r'\+=\s*\(\s*char\s*\)\s*keyCode', '+= UiKit.keyChar(keyCode)', t)
+              t = t.replace('String.valueOf(keyCode)', 'UiKit.keyChar(keyCode)')
+              t = re.sub(r'""\s*\+\s*keyCode\b', 'UiKit.keyChar(keyCode)', t)
+              t = t.replace('SoundEvents.ENTITY_CREEPER_PRIMED', 'SoundEvents.CREEPER_PRIMED')
+              t = t.replace('SoundEvents.ENTITY_ZOMBIE_AMBIENT', 'SoundEvents.ZOMBIE_AMBIENT')
+              t = t.replace('SoundEvents.ENTITY_VILLAGER_NO', 'SoundEvents.VILLAGER_NO')
+              parts = t.split(dedupDecl)
+              if len(parts) > 2:
+                  t = parts[0] + dedupDecl + dedupDecl.replace('int ', '', 1).join(parts[1:])
+                  print('дубликат my0 исправлен в', p.name)
+              m = re.search(r'\bvoid\s+beep\s*\(([^)]*)\)', t)
+              if m:
+                  pr = [x.strip() for x in m.group(1).split(',') if x.strip()]
+                  np = ['SoundEvent ' + x.split('>')[-1].strip() if '<' in x else x for x in pr]
+                  t = t[:m.start(1)] + ', '.join(np) + t[m.end(1):]
+              if 'SoundEvent ' in t and 'import net.minecraft.sounds.SoundEvent;' not in t:
+                  if 'import net.minecraft.sounds.SoundEvents;' in t:
+                      t = t.replace('import net.minecraft.sounds.SoundEvents;', 'import net.minecraft.sounds.SoundEvents;\nimport net.minecraft.sounds.SoundEvent;', 1)
+                  else:
+                      t = t.replace('package ', 'import net.minecraft.sounds.SoundEvent;\npackage ', 1)
+              t = t.replace('SoundEvents.UI_BUTTON_CLICK,', 'SoundEvents.UI_BUTTON_CLICK.value(),')
+              t = t.replace('SoundEvents.NOTE_BLOCK_PLING,', 'SoundEvents.NOTE_BLOCK_PLING.value(),')
+              if t != o:
+                  print('патч:', p.name)
+              p.write_text(t, encoding='utf-8')
+          print('клавиатура: набор цифрами исправлен')
+
           reg = apps / 'AppRegistry.java'
           if reg.exists():
               t = reg.read_text(encoding='utf-8')
-              if 'case "sys"' not in t:
-                  a1 = 'case "settings": return new SettingsApp(os);'
-                  if a1 in t:
-                      add1 = '\n'.join([
-                          '            case "network": return new NetApp(os);',
-                          '            case "bank": return new BankApp(os);',
-                          '            case "neural": return new NeuralApp(os);',
-                          '            case "files": return new FilesApp(os);',
-                          '            case "mail": return new MailApp(os);',
-                          '            case "music": return new MusicApp(os);',
-                          '            case "kozjava": return new KozjavaApp(os);',
-                          '            case "sys": return new SysApp(os);',
-                          '            case "antivirus": return new AntivirusApp(os);',
-                      ])
-                      t = t.replace(a1, a1 + '\n' + add1, 1)
+
+              def add_missing(t, anchor, items, tag):
+                  if anchor not in t:
+                      print('ВНИМАНИЕ: якорь не найден:', tag)
+                      return t
+                  miss = [(k, l) for k, l in items if ('case "' + k + '":') not in t]
+                  if miss:
+                      t = t.replace(anchor, anchor + '\n' + '\n'.join(l for k, l in miss), 1)
+                      print(tag + ': добавлены ' + ', '.join(k for k, l in miss))
                   else:
-                      print('ВНИМАНИЕ: якорь фабрики не найден')
-                  a2 = 'case "settings": return "Настройки";'
-                  if a2 in t:
-                      add2 = '\n'.join([
-                          '            case "network": return "Сети";',
-                          '            case "bank": return "Козявкин Банк";',
-                          '            case "neural": return "Нейросеть";',
-                          '            case "files": return "Проводник";',
-                          '            case "mail": return "Почта";',
-                          '            case "music": return "Музыка";',
-                          '            case "kozjava": return "Козявограм";',
-                          '            case "sys": return "Система";',
-                          '            case "antivirus": return "Антивирус";',
-                      ])
-                      t = t.replace(a2, a2 + '\n' + add2, 1)
-                  else:
-                      print('ВНИМАНИЕ: якорь названий не найден')
-                  a3 = 'case "settings": return 0xFF7A7A8A;'
-                  if a3 in t:
-                      add3 = '\n'.join([
-                          '            case "network": return 0xFF3A6ED0;',
-                          '            case "bank": return 0xFFC9A227;',
-                          '            case "neural": return 0xFF8A4AB8;',
-                          '            case "files": return 0xFF7A5A2E;',
-                          '            case "mail": return 0xFFD04A4A;',
-                          '            case "music": return 0xFF9A4AD0;',
-                          '            case "kozjava": return 0xFF2E7CD0;',
-                          '            case "sys": return 0xFF5A6A7A;',
-                          '            case "antivirus": return 0xFF2E8B57;',
-                      ])
-                      t = t.replace(a3, a3 + '\n' + add3, 1)
-                  else:
-                      print('ВНИМАНИЕ: якорь цветов не найден')
-                  a4 = 'case "settings": return "i";'
-                  if a4 in t:
-                      add4 = '\n'.join([
-                          '            case "network": return "W";',
-                          '            case "bank": return "B";',
-                          '            case "neural": return "N";',
-                          '            case "files": return "F";',
-                          '            case "mail": return "E";',
-                          '            case "music": return "U";',
-                          '            case "kozjava": return "K";',
-                          '            case "sys": return "S";',
-                          '            case "antivirus": return "A";',
-                      ])
-                      t = t.replace(a4, a4 + '\n' + add4, 1)
-                  a5 = '"settings", "pong"'
-                  if a5 in t:
-                      t = t.replace(a5, '"settings", "network", "bank", "neural", "files", "mail", "music", "kozjava", "sys", "pong"', 1)
-                  reg.write_text(t, encoding='utf-8')
-                  print('AppRegistry обновлён')
-              else:
-                  print('реестр уже пропатчен')
+                      print(tag + ': всё уже на месте')
+                  return t
+
+              t = add_missing(t, 'case "settings": return new SettingsApp(os);', [
+                  ('network', '            case "network": return new NetApp(os);'),
+                  ('bank', '            case "bank": return new BankApp(os);'),
+                  ('neural', '            case "neural": return new NeuralApp(os);'),
+                  ('files', '            case "files": return new FilesApp(os);'),
+                  ('mail', '            case "mail": return new MailApp(os);'),
+                  ('music', '            case "music": return new MusicApp(os);'),
+                  ('kozjava', '            case "kozjava": return new KozjavaApp(os);'),
+                  ('sys', '            case "sys": return new SysApp(os);'),
+                  ('antivirus', '            case "antivirus": return new AntivirusApp(os);'),
+              ], 'фабрика')
+              t = add_missing(t, 'case "settings": return "Настройки";', [
+                  ('network', '            case "network": return "Сети";'),
+                  ('bank', '            case "bank": return "Козявкин Банк";'),
+                  ('neural', '            case "neural": return "Нейросеть";'),
+                  ('files', '            case "files": return "Проводник";'),
+                  ('mail', '            case "mail": return "Почта";'),
+                  ('music', '            case "music": return "Музыка";'),
+                  ('kozjava', '            case "kozjava": return "Козявограм";'),
+                  ('sys', '            case "sys": return "Система";'),
+                  ('antivirus', '            case "antivirus": return "Антивирус";'),
+              ], 'названия')
+              t = add_missing(t, 'case "settings": return 0xFF7A7A8A;', [
+                  ('network', '            case "network": return 0xFF3A6ED0;'),
+                  ('bank', '            case "bank": return 0xFFC9A227;'),
+                  ('neural', '            case "neural": return 0xFF8A4AB8;'),
+                  ('files', '            case "files": return 0xFF7A5A2E;'),
+                  ('mail', '            case "mail": return 0xFFD04A4A;'),
+                  ('music', '            case "music": return 0xFF9A4AD0;'),
+                  ('kozjava', '            case "kozjava": return 0xFF2E7CD0;'),
+                  ('sys', '            case "sys": return 0xFF5A6A7A;'),
+                  ('antivirus', '            case "antivirus": return 0xFF2E8B57;'),
+              ], 'цвета')
+              t = add_missing(t, 'case "settings": return "i";', [
+                  ('network', '            case "network": return "W";'),
+                  ('bank', '            case "bank": return "B";'),
+                  ('neural', '            case "neural": return "N";'),
+                  ('files', '            case "files": return "F";'),
+                  ('mail', '            case "mail": return "E";'),
+                  ('music', '            case "music": return "U";'),
+                  ('kozjava', '            case "kozjava": return "K";'),
+                  ('sys', '            case "sys": return "S";'),
+                  ('antivirus', '            case "antivirus": return "A";'),
+              ], 'иконки')
+              a5 = '"settings", "pong"'
+              if a5 in t:
+                  t = t.replace(a5, '"settings", "network", "bank", "neural", "files", "mail", "music", "kozjava", "sys", "pong"', 1)
+              reg.write_text(t, encoding='utf-8')
+              print('AppRegistry обновлён')
           else:
               print('ВНИМАНИЕ: AppRegistry.java не найден')
 
@@ -254,22 +269,18 @@ jobs:
               t = stp.read_text(encoding='utf-8')
               if '"antivirus"' not in t:
                   ls = t.splitlines(keepends=True)
-                  ok = False
-                  for li, ln in enumerate(ls):
-                      for tok in ('"calc"', '"snake"', '"mines"', '"terminal"'):
-                          if tok in ln and 'case' not in ln and 'switch' not in ln:
-                              j = ln.find(tok) + len(tok)
-                              ls[li] = ln[:j] + ', "antivirus", "kozjava"' + ln[j:]
-                              ok = True
-                              break
-                      if ok:
-                          break
-                  if ok:
+                  idxs = [i for i, ln in enumerate(ls) if 'new Item(' in ln]
+                  if idxs:
+                      i = idxs[-1]
+                      ind = ls[i][:len(ls[i]) - len(ls[i].lstrip())]
+                      ls.insert(i + 1, ind + 'items.add(new Item("antivirus", "Антивирус Козявкин", "Ловит вирусы в системе.", false));\n' + ind + 'items.add(new Item("kozjava", "Козявограм", "Чат с козявками.", false));\n')
                       t = ''.join(ls)
-                      print('магазин: antivirus и kozjava в каталоге')
+                      print('магазин: antivirus и kozjava добавлены в каталог')
                   else:
-                      print('ВНИМАНИЕ: каталог магазина не найден, смотри снимок')
+                      print('ВНИМАНИЕ: строки new Item не найдены, смотри снимок')
                   stp.write_text(t, encoding='utf-8')
+              else:
+                  print('магазин: antivirus уже в каталоге')
           else:
               print('ВНИМАНИЕ: StoreApp.java не найден')
 
@@ -420,6 +431,7 @@ jobs:
           '''
           (apps / 'NetApp.java').write_text(A2, encoding='utf-8')
           print('NetApp записан')
+
           A3 = '''package com.example.laptop.client.apps;
           import com.example.laptop.client.*;
           import net.minecraft.client.gui.GuiGraphics;
@@ -668,16 +680,10 @@ jobs:
                       print('браузер: проверка Wi-Fi добавлена')
                   else:
                       print('ВНИМАНИЕ: якорь браузера не найден')
-              if 'overScam' not in t:
-                  a2 = 'if (click) onClickDownload();'
-                  if a2 in t:
-                      t = t.replace(a2, 'if (click && !overScam) { overScam = true; onClickDownload(); } else if (!click) overScam = false;', 1)
-                      print('кнопка СКАЧАТЬ больше не дребезжит')
-                  else:
-                      print('ВНИМАНИЕ: кнопка скачивания не найдена')
               br.write_text(t, encoding='utf-8')
           else:
               print('ВНИМАНИЕ: BrowserApp.java не найден')
+
           uk = root / 'com/example/laptop/client/UiKit.java'
           if uk.exists():
               t = uk.read_text(encoding='utf-8')
@@ -961,7 +967,7 @@ jobs:
         run: |
           echo "===== лог патчей выше ====="
           echo "===== ключевые строки LaptopScreen ====="
-          grep -n "battery\\|dimA\\|ghostCmd\\|antivirus" src/main/java/com/example/laptop/client/LaptopScreen.java | head -40 || true
+          grep -n "battery\\|dimA\\|hit(" src/main/java/com/example/laptop/client/LaptopScreen.java | head -40 || true
           echo "===== AppRegistry case-строки ====="
           grep -n "case " src/main/java/com/example/laptop/client/apps/AppRegistry.java | head -60 || true
           echo "===== КОНЕЦ СНИМКА ====="
