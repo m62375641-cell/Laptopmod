@@ -1182,6 +1182,419 @@ jobs:
               if 'openApp' in line:
                   print(line.strip())
           PYEOF
+      - name: Пуск в настройках, терминал Ренсома, Козявограм, реклама
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          root = Path('src/main/java/com/example/laptop/client')
+          apps = root / 'apps'
+
+          def w(p, s): p.write_text(s, encoding='utf-8')
+
+          def meth_end(s, i):
+              j = s.find('{', i)
+              if j < 0: return -1
+              d = 0
+              for k in range(j, len(s)):
+                  if s[k] == '{': d += 1
+                  elif s[k] == '}':
+                      d -= 1
+                      if d == 0: return k + 1
+              return -1
+
+          def params(sig):
+              return [p.strip().split()[-1] for p in sig.split(',') if p.strip()]
+
+          # ---------- 1) LaptopState: поля ----------
+          stf = root / 'LaptopState.java'
+          sx = stf.read_text(encoding='utf-8')
+          for name, decl in [('startOn', 'public boolean startOn = false;'),
+                             ('adSpam', 'public boolean adSpam = false;'),
+                             ('adT', 'public int adT = 0;')]:
+              if name not in sx:
+                  i = sx.rfind('}')
+                  sx = sx[:i] + '\n    ' + decl + '\n' + sx[i:]
+                  print('поле добавлено:', name)
+          w(stf, sx)
+
+          # ---------- 2) AppRegistry: gram и ads ----------
+          arf = apps / 'AppRegistry.java'
+          a = arf.read_text(encoding='utf-8')
+
+          def add_create_case(a, cid, expr):
+              if ('case "%s"' % cid) in a:
+                  print('case %s уже есть' % cid); return a
+              mcr = re.search(r'(?:static\s+)?\w+\s+create\s*\(([^)]*)\)', a)
+              if not mcr: print('ВНИМАНИЕ: create не найден'); return a
+              osp = re.findall(r'OS\s+(\w+)', mcr.group(0))
+              o = osp[0] if osp else 'os'
+              mc = re.search(r'\n(\s*)case\s+"', a[mcr.end():])
+              if not mc: print('ВНИМАНИЕ: switch не найден'); return a
+              pos = mcr.end() + mc.start() + 1
+              return a[:pos] + '%scase "%s": return %s;\n' % (mc.group(1), cid, expr % o) + a[pos:]
+
+          def add_name_case(a, cid, nm):
+              mn = re.search(r'\n(\s*)case\s+"(\w+)"\s*:\s*return\s+"', a)
+              if not mn: print('ВНИМАНИЕ: switch имён не найден'); return a
+              pos = mn.start() + 1
+              return a[:pos] + '%scase "%s": return "%s";\n' % (mn.group(1), cid, nm) + a[pos:]
+
+          a = add_create_case(a, 'gram', 'new GramApp(%s)')
+          a = add_name_case(a, 'gram', 'Козявограм')
+          a = add_create_case(a, 'ads', 'new AdApp(%s)')
+          a = add_name_case(a, 'ads', 'Реклама')
+          w(arf, a)
+          print('AppRegistry обновлён')
+
+          # ---------- 3) Козявограм ----------
+          GRAM = '''package com.example.laptop.client.apps;
+
+          import com.example.laptop.client.*;
+          import net.minecraft.client.gui.GuiGraphics;
+
+          public class GramApp implements App {
+              private final OS os;
+              private int open = -1;
+              private static final String[] WHO = {"Мама", "Друг Козяв", "КозявоБот"};
+              private static final String[][] MSG = {
+                  {"Ты покушал?", "Купи хлеб. И не ставь вирусы!", "Мам, я в Minecraft"},
+                  {"ГОТОВ К НОВОМУ ВИРУСУ???", "го в шахту в 20:00", "кинь скин"},
+                  {"Добро пожаловать в Козявограм!", "Ваш баланс: очень много КД (нет)", "Обновление: теперь мы шифруем ваши мемы"}
+              };
+              private static final String[][] REP = {
+                  {"Молодец. А хлеб купил?", "Козяв, обед!"},
+                  {"Опять вирус??? НЕ СКАЧИВАЙ", "ахах, го"},
+                  {"Я бот. Плати 50 КД.", "Ошибка 404: совесть не найдена"}
+              };
+              GramApp(OS o) { os = o; }
+              public void tick() {}
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  g.fill(x, y, x + w, y + h, 0xFFE8F0F8);
+                  UiKit.smallCenter(g, "Козявограм", x + w / 2, y + 2, 0xFF0077FF);
+                  if (open < 0) {
+                      for (int i = 0; i < WHO.length; i++) {
+                          int ly = y + 14 + i * 16;
+                          if (UiKit.in(mx, my, x + 3, ly, w - 6, 14)) g.fill(x + 3, ly, x + w - 3, ly + 14, 0xFFD6E6FA);
+                          g.fill(x + 4, ly + 2, x + 12, ly + 12, 0xFF7FB3FF);
+                          UiKit.small(g, WHO[i], x + 15, ly + 3, UiKit.TXT);
+                          UiKit.small(g, MSG[i][MSG[i].length - 1], x + 15, ly + 9, UiKit.TXT_DIM);
+                      }
+                      UiKit.small(g, "Новых сообщений: пара штук", x + 4, y + h - 9, UiKit.TXT_DIM);
+                  } else {
+                      g.fill(x, y + 12, x + w, y + h - 14, 0xFFFDFEFF);
+                      UiKit.small(g, WHO[open], x + 5, y + 3, 0xFF0077FF);
+                      for (int i = 0; i < MSG[open].length; i++) {
+                          int ly = y + 16 + i * 18;
+                          int bw = Math.min(w - 20, MSG[open][i].length() * 5 + 10);
+                          boolean me = i % 2 == 0;
+                          int bx = me ? x + 4 : x + w - 4 - bw;
+                          g.fill(bx, ly, bx + bw, ly + 14, me ? 0xFFDCF8C6 : 0xFFFFFFFF);
+                          g.fill(bx, ly, bx + bw, ly + 1, me ? 0xFF9AD67A : 0xFFDDDDDD);
+                          UiKit.small(g, MSG[open][i], bx + 3, ly + 3, UiKit.TXT);
+                      }
+                      UiKit.button(g, x + w / 2 - 30, y + h - 12, 60, 10, "Ответить", mx, my);
+                      UiKit.button(g, x + 3, y + h - 12, 24, 10, "Назад", mx, my);
+                  }
+              }
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+                  if (open < 0) {
+                      for (int i = 0; i < WHO.length; i++) {
+                          if (UiKit.in(mx, my, x + 3, y + 14 + i * 16, w - 6, 14)) { open = i; os.click(); return true; }
+                      }
+                      return false;
+                  }
+                  if (UiKit.in(mx, my, x + 3, y + h - 12, 24, 10)) { open = -1; os.click(); return true; }
+                  if (UiKit.in(mx, my, x + w / 2 - 30, y + h - 12, 60, 10)) {
+                      int i = (int) ((System.currentTimeMillis() / 3000) % REP[open].length);
+                      os.msg(WHO[open] + ": " + REP[open][i]);
+                      os.click();
+                      return true;
+                  }
+                  return false;
+              }
+          }
+          '''
+          w(apps / 'GramApp.java', GRAM)
+          print('GramApp.java создан')
+
+          # ---------- 4) Реклама-вирус ----------
+          AD = '''package com.example.laptop.client.apps;
+
+          import com.example.laptop.client.*;
+          import net.minecraft.client.gui.GuiGraphics;
+
+          public class AdApp implements App {
+              private final OS os;
+              AdApp(OS o) { os = o; }
+              public void tick() {}
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  g.fill(x, y, x + w, y + h, 0xFF2A0A5E);
+                  UiKit.smallCenter(g, "РЕКЛАМА-ВИРУС", x + w / 2, y + 3, 0xFFFF80FF);
+                  UiKit.smallWrapped(g, "Теперь на твоём столе крутится реклама iPhone 14 Pro. Спасибо, что установил!", x + 5, y + 16, w - 10, 0xFFE6D9FF);
+                  UiKit.button(g, x + w / 2 - 42, y + h - 22, 84, 12, "Убрать рекламу", mx, my);
+              }
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+                  if (UiKit.in(mx, my, x + w / 2 - 42, y + h - 22, 84, 12)) {
+                      os.state().adSpam = false;
+                      os.msg("Реклама убрана. Ренсому передам привет.");
+                      os.click();
+                      return true;
+                  }
+                  return false;
+              }
+          }
+          '''
+          w(apps / 'AdApp.java', AD)
+          print('AdApp.java создан')
+
+          # ---------- 5) StoreApp: товары и триггеры ----------
+          s2 = apps / 'StoreApp.java'
+          s = s2.read_text(encoding='utf-8')
+
+          def add_item(s, iid, nm, ds):
+              if ('"%s"' % iid) in s: return s
+              m = re.search(r'items\.add\(\s*new\s+Item\(\s*(.*?)\s*\)\s*\)\s*;', s)
+              if not m:
+                  print('ВНИМАНИЕ: items.add не найден'); return s
+              ags = [x.strip() for x in m.group(1).split(',')]
+              if len(ags) < 4:
+                  print('ВНИМАНИЕ: у Item аргументов:', len(ags)); return s
+              na = ags[:4]
+              na[0] = '"%s"' % iid; na[1] = '"%s"' % nm; na[2] = '"%s"' % ds
+              line = '        items.add(new Item(%s));' % ', '.join(na)
+              return s[:m.end()] + '\n' + line + s[m.end():]
+
+          s = add_item(s, 'gram', 'Козявограм', 'Чаты козяв. Без регистрации')
+          s = add_item(s, 'ads', 'Реклама-вирус', 'iPhone на весь стол')
+          mline = re.search(r'(?m)^(\s*)if \("ransom"\.equals\((\w+)\.(\w+)\)\) Ransom\.trigger\(os\);$', s)
+          if mline:
+              adline = '%sif ("ads".equals(%s.%s)) os.state().adSpam = true;' % (mline.group(1), mline.group(2), mline.group(3))
+              s = s[:mline.end()] + '\n' + adline + s[mline.end():]
+              print('триггер рекламы добавлен')
+          else:
+              print('ВНИМАНИЕ: строка Ransom.trigger не найдена — реклама включится из приложения')
+          if ('import com.example.laptop.client.LaptopState' not in s and 'com.example.laptop.client.*' not in s):
+              mi = re.search(r'^import\s+com\.example\.laptop\.client\.[^;]+;', s, re.M)
+              if mi: s = s[:mi.start()] + 'import com.example.laptop.client.LaptopState;\n' + s[mi.start():]
+          w(s2, s)
+
+          # ---------- 6) LaptopScreen ----------
+          scr = root / 'LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+
+          t, n1 = re.subn(r'(?m)^(\s*)UiKit\.button\((\w+), 2, this\.height - 14, 62, 12, "Приложения", -100, -100\);',
+                          r'\1if (zst.startOn && !zst.ransomWiped) UiKit.button(\2, 2, this.height - 14, 62, 12, "Приложения", -100, -100);', t)
+          t, n2 = re.subn(r'(\s*)if \(zst\.startOpen\) \{', r'\1if (zst.startOn && zst.startOpen) {', t)
+          t, n3 = re.subn(r'(\s*)if \(UiKit\.in\(zmx, zmy, 2, this\.height - 14, 62, 12\)\)',
+                          r'\1if (zst.startOn && UiKit.in(zmx, zmy, 2, this.height - 14, 62, 12))', t)
+          print('пуск скрыт: кнопка=%d панель=%d клик=%d' % (n1, n2, n3))
+
+          # ---------- 7) Настройки: переключатель Пуска ----------
+          setf = None
+          for f in apps.glob('*.java'):
+              if f.name in ('AppRegistry.java', 'StoreApp.java', 'GramApp.java', 'AdApp.java'): continue
+              txt = f.read_text(encoding='utf-8')
+              if 'Настройки' in txt or 'Setting' in f.name:
+                  setf = f; break
+          if setf:
+              txt = setf.read_text(encoding='utf-8')
+              if 'Кнопка Пуск' not in txt:
+                  mr = re.search(r'public void render\s*\(([^)]*)\)', txt)
+                  mc = re.search(r'public boolean click\s*\(([^)]*)\)', txt)
+                  if mr and mc:
+                      rp = params(mr.group(1)); cp = params(mc.group(1))
+                      g, x, y, w2, h2, mx2, my2 = (rp + ['g', 'x', 'y', 'w', 'h', 'mx', 'my'])[:7]
+                      cx, cy, cw, ch, cmx, cmy = (cp + ['x', 'y', 'w', 'h', 'mx', 'my'])[:6]
+                      mos = re.search(r'\bOS\s+(\w+)\s*[;=]', txt)
+                      on = mos.group(1) if mos else 'os'
+                      if ('import com.example.laptop.client.LaptopState' not in txt and 'com.example.laptop.client.*' not in txt):
+                          mi = re.search(r'^import\s+com\.example\.laptop\.client\.[^;]+;', txt, re.M)
+                          if mi: txt = txt[:mi.start()] + 'import com.example.laptop.client.LaptopState;\n' + txt[mi.start():]
+                      rins = ('\n        // Кнопка Пуск (настройки)\n        LaptopState sst = %s.state();\n'
+                              '        UiKit.button(%s, %s + 4, %s + %s - 14, %s - 8, 10, sst.startOn ? "Кнопка Пуск: вкл" : "Кнопка Пуск: выкл", %s, %s);\n    '
+                              % (on, g, x, y, h2, w2, mx2, my2))
+                      e = meth_end(txt, mr.start())
+                      txt = txt[:e - 1] + rins + txt[e - 1:]
+                      cins = ('\n        LaptopState sst = %s.state();\n'
+                              '        if (UiKit.in(%s, %s, %s + 4, %s + %s - 14, %s - 8, 10)) { sst.startOn = !sst.startOn; %s.click(); return true; }\n'
+                              % (on, cmx, cmy, cx, cy, ch, cw, on))
+                      o = txt.find('{', mc.start())
+                      txt = txt[:o + 1] + cins + txt[o + 1:]
+                      w(setf, txt)
+                      print('переключатель Пуска добавлен в', setf.name)
+                  else:
+                      print('ВНИМАНИЕ: методы настроек не распознаны'); setf = None
+              else:
+                  print('переключатель уже есть')
+          else:
+              print('ВНИМАНИЕ: приложение Настройки не найдено')
+          if setf is None:
+              sx = (root / 'LaptopState.java').read_text(encoding='utf-8').replace('public boolean startOn = false;', 'public boolean startOn = true;')
+              w(root / 'LaptopState.java', sx)
+              print('fallback: кнопка Пуск включена по умолчанию')
+
+          # ---------- 8) Магазин на столе: id ----------
+          msid = re.search(r'case\s+"(\w+)"\s*:\s*return\s+"[^"]*[Мм]агазин[^"]*"', a)
+          sid = msid.group(1) if msid else ('shop' if 'case "shop"' in a else 'store')
+          print('id магазина:', sid)
+
+          REND = '''        // иконка Магазин на рабочем столе
+          {
+              int six = this.width - 38, siy = 4;
+              g.fill(six, siy, six + 30, siy + 30, 0xCC1B5E20);
+              g.fill(six + 2, siy + 2, six + 28, siy + 22, 0xFF388E3C);
+              UiKit.smallCenter(g, "Магазин", six + 15, siy + 7, 0xFFFFFFFF);
+              UiKit.smallCenter(g, "приложений", six + 15, siy + 15, 0xFFDCEDC8);
+          }
+          // реклама iPhone на рабочем столе
+          {
+              LaptopState ast = this.state();
+              if (ast.adSpam) {
+                  ast.adT++;
+                  int aph = ast.adT % 600;
+                  if (aph >= 120 && aph < 480) {
+                      int aw = 74, ah = 96;
+                      int ax = this.width - aw - 4, ay = this.height - ah - 16;
+                      for (int r = 0; r < ah; r++) {
+                          int tt = r * 255 / Math.max(1, ah);
+                          int cr = 91 - (91 - 42) * tt / 255;
+                          int cg = 31 - (31 - 10) * tt / 255;
+                          int cb = 184 - (184 - 94) * tt / 255;
+                          g.fill(ax, ay + r, ax + aw, ay + r + 1, 0xFF000000 | (cr << 16) | (cg << 8) | cb);
+                      }
+                      g.fill(ax + aw / 2 - 2, ay + 5, ax + aw / 2 + 2, ay + 8, 0xFFFFFFFF);
+                      UiKit.smallCenter(g, "iPhone 14 Pro", ax + aw / 2, ay + 11, 0xFFFFFFFF);
+                      UiKit.smallCenter(g, "новая эра", ax + aw / 2, ay + 19, 0xFFE6D9FF);
+                      g.fill(ax + aw / 2 - 11, ay + 27, ax + aw / 2 + 11, ay + 66, 0xFF14141A);
+                      g.fill(ax + aw / 2 - 9, ay + 29, ax + aw / 2 + 9, ay + 64, 0xFF7C5BE0);
+                      g.fill(ax + aw / 2 - 4, ay + 30, ax + aw / 2 + 4, ay + 33, 0xFF14141A);
+                      g.fill(ax + aw / 2 - 7, ay + 31, ax + aw / 2 - 5, ay + 33, 0xFF0E0E12);
+                      g.fill(ax + aw / 2 + 5, ay + 31, ax + aw / 2 + 7, ay + 33, 0xFF0E0E12);
+                      UiKit.smallCenter(g, "Monday, June 6", ax + aw / 2, ay + 36, 0xFFEDE7FF);
+                      UiKit.smallCenter(g, "A16 Bionic | 49 МП | 1 ТБ", ax + aw / 2, ay + 69, 0xFFE6D9FF);
+                      UiKit.small(g, "Реклама", ax + 2, ay + ah - 9, 0xFFD9C7FF);
+                      g.fill(ax + aw - 8, ay + 2, ax + aw - 2, ay + 8, 0xFF300060);
+                      UiKit.small(g, "X", ax + aw - 7, ay + 2, 0xFFFFFFFF);
+                  }
+              }
+          }
+          '''
+          if 'иконка Магазин' not in t:
+              i = t.find('Ransom.render(')
+              if i >= 0:
+                  ls = t.rfind('\n', 0, i) + 1
+                  t = t[:ls] + REND + t[ls:]
+                  print('иконка магазина и реклама добавлены в render')
+              else:
+                  print('ВНИМАНИЕ: Ransom.render не найден')
+
+          mrk = re.search(r'if \(Ransom\.active\(this\)\) return Ransom\.click\(this, (\w+), (\w+), this\.width, this\.height, (\w+)\);', t)
+          if mrk and 'Магазин-иконка и реклама' not in t:
+              ins = ('\n        // Магазин-иконка и реклама: клики\n'
+                     '        {\n'
+                     '            LaptopState cst = this.state();\n'
+                     '            if (UiKit.in(%X%, %Y%, this.width - 38, 4, 30, 30)) { this.openApp("%ID%"); this.click(); return true; }\n'
+                     '            if (cst.adSpam) {\n'
+                     '                int aax = this.width - 78, aay = this.height - 112;\n'
+                     '                if (UiKit.in(%X%, %Y%, aax + 66, aay + 2, 6, 6)) { cst.adT = 0; this.click(); return true; }\n'
+                     '            }\n'
+                     '        }\n').replace('%X%', mrk.group(1)).replace('%Y%', mrk.group(2)).replace('%ID%', sid)
+              le = t.find('\n', mrk.end()) + 1
+              t = t[:le] + ins + t[le:]
+              print('клики магазина и рекламы добавлены')
+
+          w(scr, t)
+          print('LaptopScreen.java обновлён')
+
+          # ---------- 9) StartMenu: обновляем список ----------
+          a = arf.read_text(encoding='utf-8')
+          allids = []
+          for m in re.finditer(r'case\s+"(\w+)"\s*:', a):
+              if m.group(1) not in allids: allids.append(m.group(1))
+          if 'start' in allids: allids.remove('start')
+          nm = dict(re.findall(r'case\s+"(\w+)"\s*:\s*return\s+"([^"]*)"', a))
+          nm.setdefault('ransom', 'Ренсом'); nm.setdefault('gram', 'Козявограм'); nm.setdefault('ads', 'Реклама')
+          w(root / 'StartMenu.java', '''package com.example.laptop.client;
+
+          public class StartMenu {
+              public static final String[] IDS = {%s};
+              public static final String[] NAMES = {%s};
+              public static String[] ids() { return IDS; }
+              public static String name(String id) {
+                  for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return NAMES[i];
+                  return id;
+              }
+          }
+          ''' % (', '.join('"%s"' % i for i in allids), ', '.join('"%s"' % nm.get(i, i) for i in allids)))
+          print('StartMenu:', allids)
+
+          # ---------- 10) Ренсом: терминал и окно с рукой ----------
+          rf = root / 'Ransom.java'
+          r = rf.read_text(encoding='utf-8')
+          if 'handSkip' not in r:
+              r = r.replace('private static int denyT = 0;',
+                            'private static int denyT = 0;\n    private static int handSkip = 0;')
+              r = r.replace('if (denyT > 0) denyT--;',
+                            'if (denyT > 0) denyT--;\n        if (handSkip > 0) handSkip--;')
+          if 'C:/Users>' not in r:
+              TERM = '''        // терминал Ренсома
+              {
+                  int tx = 4, ty = h - 48;
+                  g.fill(tx, ty, tx + 118, ty + 46, 0xE6000000);
+                  g.fill(tx, ty, tx + 118, ty + 1, 0xFF33FF33);
+                  String cmd = "ransom.exe --encrypt C: --all --fast";
+                  int shown = Math.min(cmd.length(), flick / 3);
+                  UiKit.small(g, "C:/Users> " + cmd.substring(0, shown), tx + 3, ty + 4, 0xFF33FF33);
+                  UiKit.small(g, "Шифрование: " + ((flick / 10) % 100) + "%", tx + 3, ty + 13, 0xFF33FF33);
+                  UiKit.small(g, "НЕ ВЫКЛЮЧАЙТЕ КОМПЬЮТЕР", tx + 3, ty + 22, 0xFFFF6060);
+                  UiKit.small(g, "РЕНСОМ v1.0 (Doors edition)", tx + 3, ty + 31, 0xFF888888);
+              }
+              // окно-предупреждение с рукой
+              {
+                  int hw2 = 66, hh2 = 74;
+                  int hx = (w - hw2) / 2, hy = (h - hh2) / 2 - 6;
+                  if (flick % 360 >= 30 && flick % 360 < 150 && handSkip <= 0) {
+                      g.fill(hx, hy, hx + hw2, hy + hh2, 0xFFF7F7F7);
+                      g.fill(hx, hy, hx + hw2, hy + 12, 0xFFC40000);
+                      UiKit.small(g, "ВНИМАНИЕ!", hx + 4, hy + 3, 0xFFFFFFFF);
+                      g.fill(hx + hw2 - 8, hy + 3, hx + hw2 - 3, hy + 10, 0xFF8B0000);
+                      UiKit.small(g, "X", hx + hw2 - 7, hy + 4, 0xFFFFFFFF);
+                      octagon(g, hx + hw2 / 2 - 13, hy + 17, 26, 0xFFD40000);
+                      hand(g, hx + hw2 / 2 - 13, hy + 17, 26);
+                      UiKit.smallWrapped(g, "Система заблокирована Ренсомом", hx + 4, hy + 50, hw2 - 8, 0xFF8B0000);
+                  }
+              }
+              '''
+              MARK = 'if (denyT > 0) UiKit.smallWrapped(g, deny, px + 6, py + 89, pw - 12, 0xFFFFFF60);'
+              j = r.find(MARK)
+              if j >= 0:
+                  ls = r.rfind('\n', 0, j) + 1
+                  r = r[:ls] + TERM + r[ls:]
+                  print('терминал и окно с рукой добавлены')
+              else:
+                  print('ВНИМАНИЕ: маркер плашки не найден')
+          if 'handSkip = 300' not in r:
+              CMARK = 'deny(os, DENY[RNG.nextInt(DENY.length)]);'
+              j = r.find(CMARK)
+              if j >= 0:
+                  XCLICK = '''        {
+                      int hw2 = 66, hh2 = 74;
+                      int hx = (w - hw2) / 2, hy = (h - hh2) / 2 - 6;
+                      if (flick % 360 >= 30 && flick % 360 < 150 && handSkip <= 0 && UiKit.in(mx, my, hx + hw2 - 8, hy + 3, 6, 7)) {
+                          handSkip = 300;
+                          os.click();
+                          return true;
+                      }
+                  }
+              '''
+                  ls = r.rfind('\n', 0, j) + 1
+                  r = r[:ls] + XCLICK + r[ls:]
+                  print('крестик окна с рукой добавлен')
+          w(rf, r)
+          print('Ransom.java обновлён')
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
