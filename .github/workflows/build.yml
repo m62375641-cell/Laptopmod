@@ -1624,6 +1624,371 @@ jobs:
               if 'startOn' in line:
                   print(line.strip())
           PYEOF
+      - name: Настройки, Пуск, рука, обои, новые приложения
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          root = Path('src/main/java/com/example/laptop/client')
+          apps = root / 'apps'
+
+          def w(p, s): p.write_text(s, encoding='utf-8')
+
+          def meth_end(s, i):
+              j = s.find('{', i)
+              if j < 0: return -1
+              d = 0
+              for k in range(j, len(s)):
+                  if s[k] == '{': d += 1
+                  elif s[k] == '}':
+                      d -= 1
+                      if d == 0: return k + 1
+              return -1
+
+          # ---------- 1) LaptopState: переключатель иконки магазина ----------
+          stf = root / 'LaptopState.java'
+          sx = stf.read_text(encoding='utf-8')
+          if 'shopIcon' not in sx:
+              i = sx.rfind('}')
+              sx = sx[:i] + '\n    public boolean shopIcon = true;\n' + sx[i:]
+              w(stf, sx)
+              print('поле shopIcon добавлено')
+          else:
+              print('поле shopIcon уже есть')
+
+          # ---------- 2) SettingsApp: убираем кнопку Пуска ----------
+          sf = apps / 'SettingsApp.java'
+          t = sf.read_text(encoding='utf-8')
+          t2 = re.sub(r'(?m)^\s*// Кнопка Пуск \(настройки\)\n\s*LaptopState \w+ = \w+\.state\(\);\n\s*UiKit\.button\([^\n]*Кнопка Пуск[^\n]*\n', '', t)
+          r1 = t2 != t; t = t2
+          t2 = re.sub(r'(?m)^\s*LaptopState \w+ = \w+\.state\(\);\n\s*if \(UiKit\.in\([^\n]*startOn[^\n]*\n', '', t)
+          r2 = t2 != t; t = t2
+          w(sf, t)
+          print('кнопка Пуска из настроек удалена: рендер=%s клик=%s' % (r1, r2))
+
+          # ---------- 3) AppRegistry: новые приложения ----------
+          arf = apps / 'AppRegistry.java'
+          a = arf.read_text(encoding='utf-8')
+
+          def add_create_case(a, cid, expr):
+              if re.search(r'case\s+"%s"\s*:\s*return\s+new' % cid, a): return a
+              mcr = re.search(r'(?:static\s+)?\w+\s+create\s*\(([^)]*)\)', a)
+              if not mcr: print('ВНИМАНИЕ: create не найден'); return a
+              osp = re.findall(r'OS\s+(\w+)', mcr.group(0))
+              o = osp[0] if osp else 'os'
+              mc = re.search(r'\n(\s*)case\s+"', a[mcr.end():])
+              if not mc: print('ВНИМАНИЕ: switch не найден'); return a
+              pos = mcr.end() + mc.start() + 1
+              return a[:pos] + '%scase "%s": return %s;\n' % (mc.group(1), cid, expr % o) + a[pos:]
+
+          def add_name_case(a, cid, nm):
+              if re.search(r'case\s+"%s"\s*:\s*return\s+"' % cid, a): return a
+              mn = re.search(r'\n(\s*)case\s+"(\w+)"\s*:\s*return\s+"', a)
+              if not mn: print('ВНИМАНИЕ: switch имён не найден'); return a
+              pos = mn.start() + 1
+              return a[:pos] + '%scase "%s": return "%s";\n' % (mn.group(1), cid, nm) + a[pos:]
+
+          NEWAPPS = [('calc', 'new CalcApp(%s)', 'Калькулятор'),
+                     ('clock', 'new ClockApp(%s)', 'Часы'),
+                     ('weather', 'new WeatherApp(%s)', 'Погода'),
+                     ('extra', 'new ExtraSettingsApp(%s)', 'Доп. настройки')]
+          for cid, expr, nm in NEWAPPS:
+              a = add_create_case(a, cid, expr)
+              a = add_name_case(a, cid, nm)
+          w(arf, a)
+          print('AppRegistry обновлён')
+
+          # ---------- 4) стабы из интерфейса App ----------
+          apf = root / 'App.java'
+          sigs = []
+          if apf.exists():
+              at = apf.read_text(encoding='utf-8')
+              for m in re.finditer(r'\b(?:default\s+)?([\w<>\[\], .]+?)\s+(\w+)\s*\(([^)]*)\)\s*;', at):
+                  sigs.append((m.group(1).strip(), m.group(2), m.group(3).strip()))
+          print('методы App:', [x[1] for x in sigs])
+          def dv(r):
+              return {'boolean': 'false', 'int': '0', 'long': '0L', 'float': '0f', 'double': '0.0', 'String': '""'}.get(r)
+          def stubs_for():
+              out = []
+              for rt, n2, ag in sigs:
+                  if n2 in ('tick', 'render', 'click'): continue
+                  d = dv(rt)
+                  out.append('    public %s %s(%s) { %s }' % (rt, n2, ag, ('return ' + d) if d else ''))
+              return '\n'.join(out)
+          STUBS = stubs_for()
+
+          # ---------- 5) Калькулятор ----------
+          CALC = '''package com.example.laptop.client.apps;
+
+          import com.example.laptop.client.*;
+          import net.minecraft.client.gui.GuiGraphics;
+
+          public class CalcApp implements App {
+              private final OS os;
+              private String buf = "0";
+              private double acc = 0;
+              private String op = "";
+              private boolean fresh = true;
+              private static final String[] KEYS = {"7", "8", "9", "/", "4", "5", "6", "*", "1", "2", "3", "-", "0", ".", "=", "+", "C"};
+              CalcApp(OS o) { os = o; }
+              private double num() { try { return Double.parseDouble(buf); } catch (Exception e) { return 0; } }
+              private String fmt(double v) {
+                  if (v == Math.floor(v) && !Double.isInfinite(v) && Math.abs(v) < 1e15) return String.valueOf((long) v);
+                  return String.valueOf(v);
+              }
+              private double apply() {
+                  if (op.equals("+")) return acc + num();
+                  if (op.equals("-")) return acc - num();
+                  if (op.equals("*")) return acc * num();
+                  if (op.equals("/")) return num() == 0 ? 0 : acc / num();
+                  return num();
+              }
+              public void tick() {}
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  g.fill(x, y, x + w, y + h, 0xFF20242C);
+                  UiKit.smallCenter(g, "Калькулятор", x + w / 2, y + 2, 0xFF8AB4F8);
+                  g.fill(x + 3, y + 11, x + w - 3, y + 24, 0xFF0E1116);
+                  UiKit.small(g, (op.isEmpty() ? "" : op + " ") + buf, x + 6, y + 15, 0xFF9FE870);
+                  for (int i = 0; i < KEYS.length; i++) {
+                      int kx = x + 4 + (i % 4) * 16, ky = y + 28 + (i / 4) * 13;
+                      boolean hl = UiKit.in(mx, my, kx, ky, 14, 11);
+                      g.fill(kx, ky, kx + 14, ky + 11, hl ? 0xFF3D4654 : 0xFF2B323C);
+                      boolean opk = "/*-+=C".contains(KEYS[i]) && KEYS[i].length() == 1;
+                      UiKit.smallCenter(g, KEYS[i], kx + 7, ky + 2, opk ? 0xFF9FE870 : 0xFFE8ECF2);
+                  }
+              }
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+                  for (int i = 0; i < KEYS.length; i++) {
+                      int kx = x + 4 + (i % 4) * 16, ky = y + 28 + (i / 4) * 13;
+                      if (!UiKit.in(mx, my, kx, ky, 14, 11)) continue;
+                      String k = KEYS[i];
+                      os.click();
+                      if (k.equals("C")) { buf = "0"; acc = 0; op = ""; fresh = true; return true; }
+                      if (k.equals("+") || k.equals("-") || k.equals("*") || k.equals("/")) { acc = num(); op = k; fresh = true; return true; }
+                      if (k.equals("=")) { buf = fmt(apply()); op = ""; fresh = true; return true; }
+                      if (k.equals(".")) { if (fresh) { buf = "0."; fresh = false; } else if (!buf.contains(".")) buf = buf + "."; return true; }
+                      if (fresh) { buf = k; fresh = false; } else { buf = buf.equals("0") ? k : buf + k; }
+                      return true;
+                  }
+                  return false;
+              }
+          ##STUBS##
+          }
+          '''.replace('##STUBS##', STUBS)
+          w(apps / 'CalcApp.java', CALC)
+          print('CalcApp.java создан')
+
+          # ---------- 6) Часы ----------
+          CLOCK = '''package com.example.laptop.client.apps;
+
+          import com.example.laptop.client.*;
+          import java.time.LocalTime;
+          import java.time.format.DateTimeFormatter;
+          import net.minecraft.client.gui.GuiGraphics;
+
+          public class ClockApp implements App {
+              private final OS os;
+              private static final DateTimeFormatter TF = DateTimeFormatter.ofPattern("HH:mm:ss");
+              ClockApp(OS o) { os = o; }
+              public void tick() {}
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  g.fill(x, y, x + w, y + h, 0xFF10141C);
+                  UiKit.smallCenter(g, "Часы", x + w / 2, y + 3, 0xFF8AB4F8);
+                  LocalTime now = LocalTime.now();
+                  UiKit.smallCenter(g, now.format(TF), x + w / 2, y + h / 2 - 8, 0xFFE8F4FF);
+                  String d = java.time.LocalDate.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy"));
+                  UiKit.smallCenter(g, d, x + w / 2, y + h / 2 + 4, 0xFF7C93B8);
+                  int sec = now.getSecond();
+                  g.fill(x + 10, y + h - 10, x + w - 10, y + h - 7, 0xFF223044);
+                  g.fill(x + 10, y + h - 10, x + 10 + (w - 20) * sec / 60, y + h - 7, 0xFF66B3FF);
+              }
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) { return false; }
+          ##STUBS##
+          }
+          '''.replace('##STUBS##', STUBS)
+          w(apps / 'ClockApp.java', CLOCK)
+          print('ClockApp.java создан')
+
+          # ---------- 7) Погода ----------
+          WEATHER = '''package com.example.laptop.client.apps;
+
+          import com.example.laptop.client.*;
+          import net.minecraft.client.gui.GuiGraphics;
+
+          public class WeatherApp implements App {
+              private final OS os;
+              private static final String[] CITY = {"Минск", "Гомель", "Брест", "Гродно", "Витебск"};
+              private static final String[] W = {"Ясно", "Облачно", "Дождь", "Снег", "Гроза", "Козяв-ураган"};
+              private int sel = 0;
+              private int temp = 3;
+              private String sky = W[0];
+              WeatherApp(OS o) { os = o; }
+              public void tick() {}
+              private void upd() {
+                  temp = -10 + (int) (System.currentTimeMillis() / 5000L % 35L);
+                  sky = W[(int) (System.currentTimeMillis() / 5000L % W.length)];
+              }
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  g.fill(x, y, x + w, y + h, 0xFF2C3E50);
+                  g.fill(x, y, x + w, y + 12, 0xFF34495E);
+                  UiKit.smallCenter(g, "Погода", x + w / 2, y + 3, 0xFFF7DC6F);
+                  for (int i = 0; i < CITY.length; i++) {
+                      if (y + 15 + i * 12 >= y + h - 28) break;
+                      int ly = y + 15 + i * 12;
+                      if (i == sel) g.fill(x + 3, ly - 1, x + w - 3, ly + 10, 0xFF46627F);
+                      UiKit.small(g, CITY[i], x + 6, ly, UiKit.TXT);
+                  }
+                  UiKit.smallCenter(g, CITY[sel] + ": " + temp + " град., " + sky, x + w / 2, y + h - 24, 0xFFECF0F1);
+                  UiKit.button(g, x + 4, y + h - 14, 54, 10, "Обновить", mx, my);
+              }
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+                  for (int i = 0; i < CITY.length; i++) {
+                      if (y + 15 + i * 12 >= y + h - 28) break;
+                      int ly = y + 15 + i * 12;
+                      if (UiKit.in(mx, my, x + 3, ly - 1, w - 6, 11)) { sel = i; upd(); os.click(); return true; }
+                  }
+                  if (UiKit.in(mx, my, x + 4, y + h - 14, 54, 10)) { upd(); os.click(); return true; }
+                  return false;
+              }
+          ##STUBS##
+          }
+          '''.replace('##STUBS##', STUBS)
+          w(apps / 'WeatherApp.java', WEATHER)
+          print('WeatherApp.java создан')
+
+          # ---------- 8) Доп. настройки ----------
+          EXTRA = '''package com.example.laptop.client.apps;
+
+          import com.example.laptop.client.*;
+          import net.minecraft.client.gui.GuiGraphics;
+
+          public class ExtraSettingsApp implements App {
+              private final OS os;
+              ExtraSettingsApp(OS o) { os = o; }
+              public void tick() {}
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  LaptopState st = os.state();
+                  g.fill(x, y, x + w, y + h, 0xFF23272F);
+                  UiKit.smallCenter(g, "Доп. настройки", x + w / 2, y + 3, 0xFF8AB4F8);
+                  UiKit.button(g, x + 5, y + 16, w - 10, 11, st.startOn ? "Кнопка Пуск: вкл" : "Кнопка Пуск: выкл", mx, my);
+                  UiKit.button(g, x + 5, y + 30, w - 10, 11, st.shopIcon ? "Иконка магазина: вкл" : "Иконка магазина: выкл", mx, my);
+                  UiKit.smallWrapped(g, "Здесь включаются кнопка Пуск и иконка магазина на рабочем столе.", x + 5, y + 44, w - 10, UiKit.TXT_DIM);
+              }
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+                  LaptopState st = os.state();
+                  if (UiKit.in(mx, my, x + 5, y + 16, w - 10, 11)) { st.startOn = !st.startOn; os.click(); return true; }
+                  if (UiKit.in(mx, my, x + 5, y + 30, w - 10, 11)) { st.shopIcon = !st.shopIcon; os.click(); return true; }
+                  return false;
+              }
+          ##STUBS##
+          }
+          '''.replace('##STUBS##', STUBS)
+          w(apps / 'ExtraSettingsApp.java', EXTRA)
+          print('ExtraSettingsApp.java создан')
+
+          # ---------- 9) Магазин: новые товары ----------
+          s2 = apps / 'StoreApp.java'
+          s = s2.read_text(encoding='utf-8')
+          def add_item(s, iid, nm, ds):
+              if ('"%s"' % iid) in s: return s
+              m = re.search(r'items\.add\(\s*new\s+Item\(\s*(.*?)\s*\)\s*\)\s*;', s)
+              if not m:
+                  print('ВНИМАНИЕ: items.add не найден'); return s
+              ags = [x.strip() for x in m.group(1).split(',')]
+              if len(ags) < 4:
+                  print('ВНИМАНИЕ: у Item аргументов:', len(ags)); return s
+              na = ags[:4]
+              na[0] = '"%s"' % iid; na[1] = '"%s"' % nm; na[2] = '"%s"' % ds
+              line = '        items.add(new Item(%s));' % ', '.join(na)
+              return s[:m.end()] + '\n' + line + s[m.end():]
+          for iid, nm, ds in [('calc', 'Калькулятор', 'Считает без ошибок. Почти'),
+                              ('clock', 'Часы', 'Показывают время. Честно.'),
+                              ('weather', 'Погода', 'Прогноз для козяв'),
+                              ('extra', 'Доп. настройки', 'Пуск и иконка магазина')]:
+              s = add_item(s, iid, nm, ds)
+          w(s2, s)
+          print('магазин: товары добавлены')
+
+          # ---------- 10) LaptopScreen: иконка магазина вниз влево + переключатель ----------
+          scr = root / 'LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+          t, nC = re.subn(r'UiKit\.in\((\w+), (\w+), this\.width - 38, 4, 30, 30\)', r'UiKit.in(\1, \2, 2, this.height - 34, 30, 30)', t)
+          print('клик магазина перенесён:', nC)
+          t = t.replace('int six = this.width - 38, siy = 4;', 'int six = 2, siy = this.height - 34;')
+          print('иконка магазина перенесена вниз влево')
+          i2 = t.find('// иконка Магазин на рабочем столе')
+          if i2 >= 0:
+              j2 = t.find('{', i2)
+              t = t[:j2] + 'if (this.state().shopIcon) ' + t[j2:]
+              print('иконка магазина: рендер по переключателю')
+          t, nI = re.subn(r'if \(UiKit\.in\((\w+), (\w+), 2, this\.height - 34, 30, 30\)\) \{ this\.openApp\("([^"]+)"\)',
+                          r'if (cst.shopIcon && UiKit.in(\1, \2, 2, this.height - 34, 30, 30)) { this.openApp("\3")', t)
+          print('клик магазина с переключателем:', nI)
+          w(scr, t)
+
+          # ---------- 11) Ренсом: рука вразнобой + плавные обои ----------
+          rf = root / 'Ransom.java'
+          r = rf.read_text(encoding='utf-8')
+          if 'handShow' not in r:
+              r = r.replace('private static int handSkip = 0;', 'private static int handSkip = 0;\n    private static int handShow = 0;')
+              print('поле handShow добавлено')
+          told = 'if (handSkip > 0) handSkip--;'
+          TNEW = ('if (handSkip > 0) handSkip--;\n'
+                  '        if (handShow > 0) handShow--;\n'
+                  '        else if (handSkip <= 0 && RNG.nextInt(12) == 0) handShow = 25 + RNG.nextInt(55);')
+          if told in r:
+              r = r.replace(told, TNEW, 1)
+              print('тик руки: окно появляется часто и вразнобой')
+          elif 'handShow > 0) handShow--' in r:
+              print('тик руки уже обновлён')
+          else:
+              print('ВНИМАНИЕ: строка handSkip-- не найдена')
+          r, nA = re.subn(r'if \(flick % 360 >= 30 && flick % 360 < 150 && handSkip <= 0\) \{', 'if (handShow > 0) {', r)
+          r, nB = re.subn(r'if \(flick % 360 >= 30 && flick % 360 < 150 && handSkip <= 0 && UiKit\.in', 'if (handShow > 0 && UiKit.in', r)
+          r = r.replace('handSkip = 300;', 'handShow = 0; handSkip = 40 + RNG.nextInt(80);')
+          print('окно с рукой: рендер=%d клик=%d' % (nA, nB))
+
+          r, nF = re.subn(r'(?m)^\s*(?:if \([^)]*\)\s*)?g\.fill\(0, 0, w, h,[^\n]*flick[^\n]*\n', '', r)
+          print('убрано жёстких миганий на весь экран:', nF)
+
+          mrr = re.search(r'(?:public\s+)?static\s+void\s+render\s*\(', r)
+          if mrr:
+              PULSE = ('        // плавное мигание обоев (мягко, только обои)\n'
+                       '        {\n'
+                       '            int pa = (int) (Math.sin(flick * 0.12) * 55.0) + 55;\n'
+                       '            if (pa > 6) g.fill(0, 0, w, h, (pa << 24) | 0x00FF0000);\n'
+                       '        }\n')
+              j = r.find('{', mrr.start())
+              r = r[:j + 1] + '\n' + PULSE + r[j + 1:]
+              print('плавные обои добавлены в начало render')
+          else:
+              print('ВНИМАНИЕ: render в Ransom не найден')
+          w(rf, r)
+
+          # ---------- 12) StartMenu: обновляем список ----------
+          a = arf.read_text(encoding='utf-8')
+          allids = []
+          for m in re.finditer(r'case\s+"(\w+)"\s*:', a):
+              if m.group(1) not in allids: allids.append(m.group(1))
+          if 'start' in allids: allids.remove('start')
+          nm = dict(re.findall(r'case\s+"(\w+)"\s*:\s*return\s+"([^"]*)"', a))
+          nm.setdefault('ransom', 'Ренсом'); nm.setdefault('gram', 'Козявограм'); nm.setdefault('ads', 'Реклама')
+          w(root / 'StartMenu.java', '''package com.example.laptop.client;
+
+          public class StartMenu {
+              public static final String[] IDS = {%s};
+              public static final String[] NAMES = {%s};
+              public static String[] ids() { return IDS; }
+              public static String name(String id) {
+                  for (int i = 0; i < IDS.length; i++) if (IDS[i].equals(id)) return NAMES[i];
+                  return id;
+              }
+          }
+          ''' % (', '.join('"%s"' % i for i in allids), ', '.join('"%s"' % nm.get(i, i) for i in allids)))
+          print('StartMenu:', allids)
+          print('ГОТОВО: все правки применены')
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
