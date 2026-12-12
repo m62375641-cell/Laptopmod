@@ -1153,6 +1153,35 @@ jobs:
                   if 'AppRegistry.create' in line:
                       print(line.strip())
           PYEOF
+      - name: Фикс openApp(String)
+        run: |
+          python3 - <<'PYEOF'
+          from pathlib import Path
+
+          scr = Path('src/main/java/com/example/laptop/client/LaptopScreen.java')
+          t = scr.read_text(encoding='utf-8')
+
+          BAD = 'this.openApp(AppRegistry.create(zids[zi], this));'
+          GOOD = 'this.openApp(zids[zi]);'
+          if BAD in t:
+              t = t.replace(BAD, GOOD)
+              print('строка открытия заменена на:', GOOD)
+          elif GOOD in t:
+              print('строка уже исправлена')
+          else:
+              print('ВНИМАНИЕ: строка открытия не найдена — пришли лог шага')
+
+          # убираю несуществующий импорт App
+          if 'import com.example.laptop.client.apps.App;' in t:
+              t = t.replace('import com.example.laptop.client.apps.App;\n', '')
+              print('импорт App убран')
+
+          scr.write_text(t, encoding='utf-8')
+          print('=== строки с openApp ===')
+          for line in t.splitlines():
+              if 'openApp' in line:
+                  print(line.strip())
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
