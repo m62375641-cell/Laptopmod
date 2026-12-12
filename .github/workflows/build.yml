@@ -957,7 +957,429 @@ jobs:
         with:
           gradle-version: '8.1.1'
           cache-disabled: true
+      - name: Вирус Ренсом (Doors)
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
 
+          src = Path('src/main/java')
+          root = src / 'com/example/laptop/client'
+          apps = root / 'apps'
+
+          # 1) переименование старого вируса
+          n = 0
+          for f in src.rglob('*.java'):
+              t = f.read_text(encoding='utf-8')
+              t2 = t.replace('Халява.чит', 'Ренсом').replace('Халява чит', 'Ренсом').replace('Халява', 'Ренсом')
+              if t2 != t:
+                  f.write_text(t2, encoding='utf-8')
+                  n += 1
+          print('ок: переименовано файлов:', n)
+
+          # 2) поля состояния
+          sf = root / 'LaptopState.java'
+          t = sf.read_text(encoding='utf-8')
+          if 'ransomMs' not in t:
+              F = (
+                  '\n    public boolean ransom = false;'
+                  '\n    public int ransomMs = -1;'
+                  '\n    public int ransomSum = 50;'
+                  '\n    public boolean ransomWiped = false;'
+                  '\n    public boolean ransomAftermath = false;\n'
+              )
+              i = t.rfind('}')
+              t = t[:i] + F + t[i:]
+              sf.write_text(t, encoding='utf-8')
+              print('ок: поля Ренсома добавлены в LaptopState')
+          else:
+              print('ок: поля Ренсома уже есть')
+
+          m = re.search(r'public\s+(?:volatile\s+)?boolean\s+(\w*[vV]irus\w*)', t)
+          virus_field = m.group(1) if m else None
+          print('ок: поле вируса:', virus_field or 'не найдено, включаю план Б')
+
+          def match_brace(s, j):
+              d = 0
+              for k in range(j, len(s)):
+                  if s[k] == '{':
+                      d += 1
+                  elif s[k] == '}':
+                      d -= 1
+                      if d == 0:
+                          return k
+              return -1
+
+          # 3) Ransom.java — весь сценарий атаки
+          RANSOM = '''package com.example.laptop.client;
+
+          import net.minecraft.client.gui.GuiGraphics;
+          import java.util.Random;
+
+          public class Ransom {
+              private static final Random RNG = new Random();
+              private static long lastMs = -1L;
+              private static int flick = 0;
+              private static int denyT = 0;
+              private static String deny = "";
+              private static String invest = "";
+
+              private static final String[] DENY = {
+                      "СИСТЕМНАЯ ОШИБКА: диск C: не отвечает",
+                      "explorer.exe не отвечает. И уже не ответит.",
+                      "СТОП-КОД 0x0000RENSOM: доступ запрещён",
+                      "Файл зашифрован. Спроси у Ренсома."
+              };
+
+              private static final String[] CRAZY = {
+                      "Нейрокозявка: я вижу файлы... они видят меня",
+                      "Нейрокозявка: 11110000 11110000 11110000",
+                      "Нейрокозявка: заплати. пожалуйста. мне страшно одному",
+                      "Нейрокозявка: перезагрузка не поможет. я проверял."
+              };
+
+              private static final String[] CORRUPT = {
+                      "дом.txt", "секреты.шифр", "мемы.ренсом", "пароли_украдены.bin", "ВАЖНО_ПЛАТИ.exe"
+              };
+
+              public static boolean active(OS os) {
+                  LaptopState st = os.state();
+                  return st.ransom || st.ransomWiped;
+              }
+
+              public static void trigger(OS os) {
+                  LaptopState st = os.state();
+                  if (st.ransom || st.ransomWiped) return;
+                  st.ransom = true;
+                  st.ransomMs = 60000;
+                  st.ransomSum = 50;
+                  lastMs = -1L;
+                  invest = "";
+                  os.msg("РЕНСОМ ЗАХВАТИЛ СИСТЕМУ! Файлы зашифрованы!");
+              }
+
+              public static void frame(OS os) {
+                  LaptopState st = os.state();
+                  @VIRUS_TRIGGER@
+                  if (!st.ransom) return;
+                  long now = System.currentTimeMillis();
+                  if (lastMs > 0) {
+                      long d = now - lastMs;
+                      if (d > 0 && d < 2000) st.ransomMs -= (int) d;
+                  }
+                  lastMs = now;
+                  flick++;
+                  if (denyT > 0) denyT--;
+                  if (st.ransomMs <= 0) wipe(os);
+              }
+
+              private static void wipe(OS os) {
+                  LaptopState st = os.state();
+                  st.ransom = false;
+                  st.ransomMs = -1;
+                  st.ransomWiped = true;
+                  st.bankMoney = 0;
+                  st.notepadDoc = "[ПУСТО] Все файлы удалены Ренсомом.";
+                  os.msg("РЕНСОМ: время вышло. Все данные удалены.");
+              }
+
+              public static void reinstall(OS os) {
+                  LaptopState st = os.state();
+                  st.ransom = false;
+                  st.ransomWiped = false;
+                  st.ransomMs = -1;
+                  st.ransomAftermath = false;
+                  @VIRUS_CLEAR@
+                  st.battery = 100;
+                  st.charging = false;
+                  st.wifi = true;
+                  st.airplane = false;
+                  st.brightness = 70;
+                  st.volume = 50;
+                  st.bankMoney = 100;
+                  st.notepadDoc = "Чистый Козявдовс 1.0. Всё заново.";
+                  os.msg("Система переустановлена. Чистый Козявдовс 1.0!");
+              }
+
+              private static void deny(OS os, String s) {
+                  deny = s;
+                  denyT = 80;
+              }
+
+              private static void octagon(GuiGraphics g, int x, int y, int s, int col) {
+                  int c = Math.max(2, s / 3);
+                  for (int r = 0; r < s; r++) {
+                      int inset;
+                      if (r < c) inset = c - r;
+                      else if (r >= s - c) inset = r - (s - c - 1);
+                      else inset = 0;
+                      g.fill(x + inset, y + r, x + s - inset, y + r + 1, col);
+                  }
+              }
+
+              private static void hand(GuiGraphics g, int x, int y, int s) {
+                  int cx = x + s / 2;
+                  int cy = y + s / 2;
+                  g.fill(cx - 3, cy - 2, cx + 2, cy + 4, 0xFFF5F5FA);
+                  int[] fh = {3, 4, 4, 3};
+                  for (int i = 0; i < 4; i++) {
+                      int fx = cx - 3 + i;
+                      g.fill(fx, cy - fh[i], fx + 1, cy - 1, 0xFFF5F5FA);
+                  }
+                  g.fill(cx + 2, cy, cx + 3, cy + 2, 0xFFF5F5FA);
+              }
+
+              public static void render(OS os, GuiGraphics g, int w, int h) {
+                  LaptopState st = os.state();
+                  if (st.ransomWiped) {
+                      g.fill(0, 0, w, h, 0xFF1E4FC4);
+                      UiKit.smallCenter(g, ":(", w / 2, h / 2 - 30, 0xFFFFFFFF);
+                      UiKit.smallWrapped(g, "На ноутбуке возникла проблема, и систему пришлось удалить.", w / 2 - 75, h / 2 - 16, 150, 0xFFFFFFFF);
+                      UiKit.smallCenter(g, "СТОП-КОД: 0x0000RENSOM", w / 2, h / 2 + 6, 0xFFB9CBFF);
+                      int bw = Math.min(150, w - 12);
+                      UiKit.button(g, (w - bw) / 2, h / 2 + 24, bw, 12, "ПЕРЕУСТАНОВИТЬ ОС", -100, -100);
+                      return;
+                  }
+                  if (!st.ransom) return;
+
+                  int fl = flick % 6;
+                  if (fl == 0) g.fill(0, 0, w, h, 0x55FF0000);
+                  else if (fl == 3) g.fill(0, 0, w, h, 0x55000000);
+
+                  int pw = Math.min(170, w - 8);
+                  int ph = 104;
+                  int px = (w - pw) / 2;
+                  int py = Math.max(2, (h - ph) / 2 - 4);
+
+                  g.fill(px, py, px + pw, py + ph, 0xFF4A0808);
+                  g.fill(px, py, px + pw, py + 1, 0xFFFF2020);
+                  g.fill(px, py + ph - 1, px + pw, py + ph, 0xFFFF2020);
+                  g.fill(px, py, px + 1, py + ph, 0xFFFF2020);
+                  g.fill(px + pw - 1, py, px + pw, py + ph, 0xFFFF2020);
+
+                  octagon(g, px + 4, py + 4, 16, 0xFFFF2020);
+                  hand(g, px + 4, py + 4, 16);
+
+                  UiKit.smallWrapped(g, "ВАШИ ФАЙЛЫ ЗАШИФРОВАНЫ", px + 24, py + 4, pw - 32, 0xFFFFF0F0);
+                  UiKit.smallWrapped(g, "Отдай " + st.ransomSum + " КД или всё сотрётся!", px + 24, py + 14, pw - 32, 0xFFFFC0C0);
+
+                  int sec = Math.max(0, (st.ransomMs + 999) / 1000);
+                  UiKit.small(g, "Таймер: " + sec + " сек", px + 6, py + 26, sec <= 10 ? 0xFFFF4040 : 0xFFFFE0E0);
+                  UiKit.small(g, "Шифруется: " + CORRUPT[(flick / 20) % CORRUPT.length], px + 6, py + 34, 0xFFCC9999);
+                  UiKit.small(g, CRAZY[(flick / 40) % CRAZY.length], px + 6, py + 42, 0xFFDD88FF);
+
+                  int half = (pw - 16) / 2;
+                  UiKit.button(g, px + 6, py + 52, half, 11, "ЗАПЛАТИТЬ", -100, -100);
+                  UiKit.button(g, px + 10 + half, py + 52, half, 11, "БАНК", -100, -100);
+                  UiKit.button(g, px + 6, py + 66, pw - 12, 11, "ПЕРЕУСТАНОВИТЬ ОС", -100, -100);
+                  UiKit.small(g, st.bankMoney + " КД на счету", px + 6, py + 80, 0xFFFFE0E0);
+
+                  if (denyT > 0) UiKit.smallWrapped(g, deny, px + 6, py + 89, pw - 12, 0xFFFFFF60);
+                  else if (!invest.isEmpty()) UiKit.smallWrapped(g, invest, px + 6, py + 89, pw - 12, 0xFF80FF80);
+              }
+
+              public static boolean click(OS os, double mxD, double myD, int w, int h, int button) {
+                  LaptopState st = os.state();
+                  int mx = (int) mxD;
+                  int my = (int) myD;
+                  if (st.ransomWiped) {
+                      int bw = Math.min(150, w - 12);
+                      if (UiKit.in(mx, my, (w - bw) / 2, h / 2 + 24, bw, 12)) {
+                          reinstall(os);
+                          os.click();
+                      }
+                      return true;
+                  }
+                  if (!st.ransom) return false;
+
+                  int pw = Math.min(170, w - 8);
+                  int ph = 104;
+                  int px = (w - pw) / 2;
+                  int py = Math.max(2, (h - ph) / 2 - 4);
+                  int half = (pw - 16) / 2;
+
+                  if (UiKit.in(mx, my, px + 6, py + 52, half, 11)) {
+                      if (st.bankMoney >= st.ransomSum) {
+                          st.bankMoney -= st.ransomSum;
+                          st.ransom = false;
+                          st.ransomMs = -1;
+                          st.ransomAftermath = true;
+                          lastMs = -1L;
+                          invest = "";
+                          os.msg("Выкуп уплачен! Ренсом расшифровал всё и ушёл в туман.");
+                      } else {
+                          deny(os, "Не хватает КД! Заработай: кнопка БАНК.");
+                      }
+                      os.click();
+                      return true;
+                  }
+                  if (UiKit.in(mx, my, px + 10 + half, py + 52, half, 11)) {
+                      if (st.bankMoney >= 50) {
+                          st.bankMoney -= 50;
+                          if (RNG.nextInt(3) == 0) {
+                              st.bankMoney += 150;
+                              invest = "Инвест выстрелил: +150 КД!";
+                          } else {
+                              invest = "Инвест сгорел: -50 КД. Такова биржа.";
+                          }
+                      } else {
+                          deny(os, "Нужно хотя бы 50 КД для инвестиции.");
+                      }
+                      os.click();
+                      return true;
+                  }
+                  if (UiKit.in(mx, my, px + 6, py + 66, pw - 12, 11)) {
+                      reinstall(os);
+                      os.click();
+                      return true;
+                  }
+                  if (UiKit.in(mx, my, px, py, pw, ph)) {
+                      deny(os, "Не трогай зашифрованное!");
+                      os.click();
+                      return true;
+                  }
+                  deny(os, DENY[RNG.nextInt(DENY.length)]);
+                  os.click();
+                  return true;
+              }
+          }
+          '''
+          if virus_field:
+              RANSOM = RANSOM.replace('@VIRUS_TRIGGER@', 'if (!st.ransom && !st.ransomWiped && st.%s) { trigger(os); return; }' % virus_field)
+              RANSOM = RANSOM.replace('@VIRUS_CLEAR@', 'st.%s = false;' % virus_field)
+          else:
+              RANSOM = RANSOM.replace('@VIRUS_TRIGGER@', '/* авто-триггер: план Б */')
+              RANSOM = RANSOM.replace('@VIRUS_CLEAR@', '/* поле вируса не найдено */')
+          (root / 'Ransom.java').write_text(RANSOM, encoding='utf-8')
+          print('ок: Ransom.java записан')
+
+          # 4) план Б: запуск при установке через браузер
+          br = apps / 'BrowserApp.java'
+          t = br.read_text(encoding='utf-8')
+          if 'Ransom.trigger' not in t:
+              i = t.find('void onClickDownload(')
+              if i >= 0:
+                  j = t.find('{', i)
+                  e = match_brace(t, j)
+                  if e > 0:
+                      t = t[:e] + '\n        Ransom.trigger(os);' + t[e:]
+                      br.write_text(t, encoding='utf-8')
+                      print('ок: Ренсом запускается при установке (браузер)')
+                  else:
+                      print('ВНИМАНИЕ: не нашёл тело onClickDownload')
+              else:
+                  print('ВНИМАНИЕ: onClickDownload не найден')
+          else:
+              print('ок: триггер в браузере уже есть')
+
+          # 5) план В: триггер там, где включается призрак командной строки
+          scr = root / 'LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+          if 'Ransom.trigger(this)' not in t and virus_field is None:
+              m2 = re.search(r'(ghostCmd\s*=\s*true)', t)
+              if m2:
+                  t = t.replace(m2.group(1), m2.group(1) + '; Ransom.trigger(this);', 1)
+                  print('ок: триггер через ghostCmd')
+
+          # 6) перехват кликов: во время атаки всё заблокировано
+          if 'Ransom.active' not in t:
+              m = re.search(r'public boolean mouseClicked\s*\(\s*double\s+(\w+)\s*,\s*double\s+(\w+)\s*,\s*int\s+(\w+)\s*\)\s*\{', t)
+              if m:
+                  ins = '\n        if (Ransom.active(this)) return Ransom.click(this, %s, %s, this.width, this.height, %s);' % (m.group(1), m.group(2), m.group(3))
+                  t = t[:m.end()] + ins + t[m.end():]
+                  print('ок: блокировка кликов добавлена')
+              else:
+                  print('ВНИМАНИЕ: не нашёл mouseClicked — пришли лог шага')
+
+          # 7) плашка Ренсома поверх всего экрана
+          if 'Ransom.render(' not in t:
+              m = re.search(r'public void render\s*\(\s*GuiGraphics\s+(\w+)', t)
+              if m:
+                  j = t.find('{', m.start())
+                  e = match_brace(t, j)
+                  if e > 0:
+                      ins = '\n        Ransom.frame(this);\n        Ransom.render(this, %s, this.width, this.height);\n    ' % m.group(1)
+                      t = t[:e] + ins + t[e:]
+                      print('ок: плашка добавлена в render')
+                  else:
+                      print('ВНИМАНИЕ: не нашёл конец метода render')
+              else:
+                  print('ВНИМАНИЕ: не нашёл render(GuiGraphics ...) — пришли лог шага')
+          scr.write_text(t, encoding='utf-8')
+          print('ок: LaptopScreen обновлён')
+
+          # 8) Проводник: после выкупа в файлах остаются странные файлы
+          EXTRA = '''package com.example.laptop.client.apps;
+          import com.example.laptop.client.*;
+          import net.minecraft.client.gui.GuiGraphics;
+          import java.util.Random;
+
+          class FilesApp implements App {
+              private final OS os;
+              private static final String[] NAMES = {"дом.txt", "секреты.txt", "мемы.txt", "пароли.txt", "вирус.exe"};
+              private static final String[] BAD = {"РЕНС_ЗАМЕТКА.txt", "шифр_666.bin", "плати_или_фсё.ехе", "мемы_но_страшные.png"};
+              FilesApp(OS o) { os = o; }
+              public void tick() {}
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  LaptopState st = os.state();
+                  g.fill(x, y, x + w, y + h, 0xFFEFEFE6);
+                  UiKit.smallCenter(g, "Проводник - диск C:", x + w / 2, y + 2, UiKit.ACCENT);
+                  int rows = 0;
+                  for (int i = 0; i < NAMES.length; i++) {
+                      int ly = y + 14 + rows * 12;
+                      if (UiKit.in(mx, my, x + 4, ly, w - 8, 10)) g.fill(x + 4, ly, x + w - 4, ly + 10, 0xFFDDE8FA);
+                      UiKit.small(g, NAMES[i], x + 7, ly + 1, UiKit.TXT);
+                      rows++;
+                  }
+                  if (st.ransomAftermath) {
+                      for (int i = 0; i < BAD.length; i++) {
+                          int ly = y + 14 + rows * 12;
+                          if (ly > y + h - 22) break;
+                          if (UiKit.in(mx, my, x + 4, ly, w - 8, 10)) g.fill(x + 4, ly, x + w - 4, ly + 10, 0xFFF6DADA);
+                          UiKit.small(g, BAD[i], x + 7, ly + 1, 0xFFB02A2A);
+                          rows++;
+                      }
+                  }
+                  UiKit.small(g, st.ransomAftermath ? "Эти файлы появились сами..." : "Кликни файл - откроется в Блокноте", x + 4, y + h - 9, UiKit.TXT_DIM);
+              }
+              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
+                  LaptopState st = os.state();
+                  int rows = 0;
+                  for (int i = 0; i < NAMES.length; i++) {
+                      if (UiKit.in(mx, my, x + 4, y + 14 + rows * 12, w - 8, 10)) {
+                          os.state().notepadDoc = "[файл: " + NAMES[i] + "]\\nТут жил козявка. Конец файла.";
+                          os.msg("Файл открыт в Блокноте");
+                          os.click();
+                          return true;
+                      }
+                      rows++;
+                  }
+                  if (st.ransomAftermath) {
+                      for (int i = 0; i < BAD.length; i++) {
+                          if (UiKit.in(mx, my, x + 4, y + 14 + rows * 12, w - 8, 10)) {
+                              os.state().notepadDoc = "[файл: " + BAD[i] + "]\\nКТО СТОЯЛ У ТВОЕЙ ДВЕРИ?\\nРенсом помнит.";
+                              os.msg("Файл открыт в Блокноте");
+                              os.click();
+                              return true;
+                          }
+                          rows++;
+                      }
+                  }
+                  return false;
+              }
+          }
+
+          class MailApp implements App {
+              private final OS os;
+              private int open = -1;
+              private static final String[] FROM = {"КозявоБанк", "Неизвестный", "Друг Козяв"};
+              private static final String[] SUBJ = {"ВЫ ВЫИГРАЛИ 1000 КД!!!", "Срочный вопрос", "Встреча клана"};
+              private static final String[] BODY = {"Поздравляем! Вы миллионный посетитель! Нажмите ЗАБРАТЬ ПРИЗ!", "Привет, это точно служба поддержки. Скажи свой пароль, мы проверим аккаунт.", "В 20:00 у шахты. Возьми кирку и печеньки."};
+              MailApp(OS o) { os = o; }
+              private boolean net() { LaptopState st = os.state(); return st.wifi && !st.airplane; }
+              public void tick() {}
+              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
+                  if (!net()) { g.fill(x, y, x + w, y + h, 0xFFEFEFEF); UiKit.smallCenter(g, "Нет подключения к ин
       - name: Сборка
         run: gradle build --no-daemon
 
