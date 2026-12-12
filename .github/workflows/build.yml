@@ -1,9 +1,6 @@
-name: Build Laptopmod
+name: Сборка Laptopmod
 
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
+on: push
 
 jobs:
   build:
@@ -18,179 +15,34 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Патчи и приложения
+      - name: Gradle 8.1.1
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.1.1'
+
+      - name: Распаковка исходников из zip
+        run: |
+          set -e
+          ZIP=$(ls *.zip 2>/dev/null | head -1)
+          if [ -z "$ZIP" ]; then echo "ОШИБКА: в репозитории нет zip-файла"; exit 1; fi
+          echo "Найден zip: $ZIP"
+          rm -rf unpacked
+          unzip -oq "$ZIP" -d unpacked
+          if [ -f unpacked/build.gradle ]; then
+            cp -a unpacked/. .
+          else
+            INNER=$(find unpacked -name build.gradle | head -1)
+            if [ -z "$INNER" ]; then echo "ОШИБКА: в zip нет build.gradle"; exit 1; fi
+            DIR=$(dirname "$INNER")
+            echo "Корень проекта: $DIR"
+            cp -a "$DIR"/. .
+          fi
+          echo "=== файлы проекта ==="
+          ls
+
+      - name: Правки исходников (13 ошибок)
         run: |
           python3 - <<'PYEOF'
-
-          import re
-          from pathlib import Path
-
-          src = Path('src/main/java')
-          root = src / 'com/example/laptop/client'
-
-          def rb(p):
-              return p.read_text(encoding='utf-8')
-
-          def wb(p, t):
-              p.write_text(t, encoding='utf-8')
-
-          # 1) LaptopState: базовые поля
-          try:
-              sf = root / 'LaptopState.java'
-              t = rb(sf)
-              fields = []
-              for name, decl in [
-                  ('battery', 'public int battery = 100;'),
-                  ('charging', 'public boolean charging = false;'),
-                  ('wifi', 'public boolean wifi = true;'),
-                  ('airplane', 'public boolean airplane = false;'),
-                  ('brightness', 'public int brightness = 70;'),
-                  ('volume', 'public int volume = 50;'),
-                  ('bankMoney', 'public int bankMoney = 100;'),
-                  ('notepadDoc', 'public String notepadDoc = "Блокнот Козявдовса.";'),
-              ]:
-                  if name not in t:
-                      fields.append(decl)
-              if fields:
-                  i = t.rfind('}')
-                  t = t[:i] + '\n    ' + '\n    '.join(fields) + '\n' + t[i:]
-                  wb(sf, t)
-              print('ок: поля LaptopState на месте')
-          except Exception as e:
-              print('ВНИМАНИЕ: LaptopState:', e)
-
-          # 2) UiKit: метод иконок (только если в файле уже есть GuiGraphics)
-          try:
-              uk = root / 'UiKit.java'
-              t = rb(uk)
-              if 'public static void icon(' not in t:
-                  if 'GuiGraphics' in t:
-                      ICON = (
-                          'public static void icon(GuiGraphics g, String id, int x, int y, int s) {\n'
-                          '        int col = 0xFF3A5AA0;\n'
-                          '        if (id != null) {\n'
-                          '            if (id.equals("folder")) col = 0xFFC8A02A;\n'
-                          '            else if (id.equals("mail")) col = 0xFF2E7BD6;\n'
-                          '            else if (id.equals("music")) col = 0xFF7A3AB0;\n'
-                          '            else if (id.equals("store")) col = 0xFF2E8B57;\n'
-                          '        }\n'
-                          '        g.fill(x, y, x + s, y + s, col);\n'
-                          '    }'
-                      )
-                      i = t.rfind('}')
-                      t = t[:i] + ICON + '\n' + t[i:]
-                      wb(uk, t)
-                      print('ок: UiKit.icon добавлен')
-                  else:
-                      print('ВНИМАНИЕ: в UiKit нет GuiGraphics, icon пропущен')
-              else:
-                  print('ок: UiKit.icon уже есть')
-          except Exception as e:
-              print('ВНИМАНИЕ: UiKit:', e)
-
-          # 3) AppRegistry: убираем лишние дубликаты case "antivirus"
-          try:
-              ar = root / 'apps' / 'AppRegistry.java'
-              t = rb(ar)
-              lines = t.split('\n')
-              idx = [i for i, l in enumerate(lines) if re.match(r'\s*case "antivirus":', l)]
-              if len(idx) > 4:
-                  for i in reversed(idx[4:]):
-                      del lines[i]
-                  wb(ar, '\n'.join(lines))
-                  print('ок: лишние case antivirus удалены:', len(idx) - 4)
-              else:
-                  print('ок: case antivirus в норме:', len(idx))
-          except Exception as e:
-              print('ВНИМАНИЕ: AppRegistry:', e)
-
-          # 4) LaptopScreen: звуки (официальные маппинги без ENTITY_)
-          try:
-              scr = root / 'LaptopScreen.java'
-              t = rb(scr)
-              reps = [
-                  ('SoundEvents.ENTITY_CREEPER_PRIMED', 'SoundEvents.CREEPER_PRIMED'),
-                  ('SoundEvents.ENTITY_ZOMBIE_AMBIENT', 'SoundEvents.ZOMBIE_AMBIENT'),
-                  ('SoundEvents.ENTITY_VILLAGER_NO', 'SoundEvents.VILLAGER_NO'),
-              ]
-              ch = False
-              for a, b in reps:
-                  if a in t:
-                      t = t.replace(a, b)
-                      ch = True
-              if ch:
-                  wb(scr, t)
-                  print('ок: звуки заменены')
-              else:
-                  print('ок: звуки уже в порядке')
-          except Exception as e:
-              print('ВНИМАНИЕ: звуки:', e)
-
-          # 5) LaptopScreen: заглушка hit() из интерфейса OS
-          try:
-              scr = root / 'LaptopScreen.java'
-              t = rb(scr)
-              if 'hit(' not in t:
-                  ot = rb(root / 'OS.java')
-                  m = re.search(r'(\w[\w<>\[\]]*)\s+hit\s*\(', ot)
-                  rt = m.group(1) if m else 'boolean'
-                  if rt == 'boolean':
-                      ret = 'false'
-                  elif rt == 'int':
-                      ret = '0'
-                  else:
-                      ret = 'null'
-                  stub = ('\n    @Override\n    public ' + rt + ' hit(double a, double b, int c, int d, int e, int f) {\n'
-                          '        return ' + ret + ';\n    }\n')
-                  i = t.rfind('}')
-                  t = t[:i] + stub + t[i:]
-                  wb(scr, t)
-                  print('ок: hit() добавлен, тип:', rt)
-              else:
-                  print('ок: hit() уже есть')
-          except Exception as e:
-              print('ВНИМАНИЕ: hit:', e)
-
-          # 6) LaptopScreen: дубликат my0
-          try:
-              scr = root / 'LaptopScreen.java'
-              t = rb(scr)
-              parts = t.split('\n')
-              seen = False
-              changed = False
-              for i, l in enumerate(parts):
-                  m = re.match(r'(\s*)int my0 = ', l)
-                  if m:
-                      if seen:
-                          parts[i] = m.group(1) + l.strip()[4:]
-                          changed = True
-                      else:
-                          seen = True
-              t2 = '\n'.join(parts)
-              if changed:
-                  wb(scr, t2)
-                  print('ок: дубликат my0 убран')
-              else:
-                  print('ок: my0 в порядке')
-          except Exception as e:
-              print('ВНИМАНИЕ: my0:', e)
-
-          print('=== патчи завершены ===')
-
-          PYEOF
-
-      - name: Фикс типов my0
-        run: |
-          F=src/main/java/com/example/laptop/client/LaptopScreen.java
-          sed -i 's/2, my0, 100, mh/2, (int) my0, 100, mh/' "$F"
-          sed -i 's/int ey = my0 + 3/int ey = (int) my0 + 3/g' "$F"
-          echo "=== строки с my0 после фикса ==="
-          grep -n "my0" "$F" | head -10 || true
-
-      - name: Вирус Ренсом (Doors)
-        run: |
-          python3 - <<'PYEOF'
-
           import re
           from pathlib import Path
 
@@ -198,10 +50,195 @@ jobs:
           root = src / 'com/example/laptop/client'
           apps = root / 'apps'
 
-          def rb(p):
+          def rd(p):
               return p.read_text(encoding='utf-8')
 
-          def wb(p, t):
+          def wr(p, t):
+              p.write_text(t, encoding='utf-8')
+
+          def switch_span(t, i):
+              j = t.find('{', i)
+              if j < 0:
+                  return None
+              d = 0
+              k = j
+              while k < len(t):
+                  if t[k] == '{':
+                      d += 1
+                  elif t[k] == '}':
+                      d -= 1
+                      if d == 0:
+                          return j, k
+                  k += 1
+              return None
+
+          # 1) AppRegistry: дубликаты case-меток — оставляем ПОСЛЕДНЕЕ вхождение
+          ar = apps / 'AppRegistry.java'
+          if ar.exists():
+              t = rd(ar)
+              out = []
+              pos = 0
+              dropped = 0
+              while True:
+                  m = re.compile(r'\bswitch\s*\(').search(t, pos)
+                  if not m:
+                      out.append(t[pos:])
+                      break
+                  out.append(t[pos:m.start()])
+                  blk = switch_span(t, m.start())
+                  if blk is None:
+                      out.append(t[m.start():])
+                      break
+                  j, k = blk
+                  block = t[m.start():k + 1]
+                  cases = list(re.finditer(r'^[ \t]*case\s+"([^"]+)"\s*:', block, re.M))
+                  first = {}
+                  drop = set()
+                  for c in cases:
+                      lab = c.group(1)
+                      if lab in first:
+                          drop.add(c.start(0))
+                      first[lab] = c.start(0)
+                  if drop:
+                      for dd in sorted(drop, reverse=True):
+                          s = block.rfind('\n', 0, dd)
+                          e = block.find('\n', dd)
+                          block = (block[:s + 1] if s >= 0 else '') + (block[e + 1:] if e >= 0 else '')
+                          dropped += 1
+                  out.append(block)
+                  pos = k + 1
+              if dropped:
+                  wr(ar, ''.join(out))
+              print('ок: AppRegistry: убрано дубликатов case:', dropped)
+          else:
+              print('ВНИМАНИЕ: AppRegistry.java не найден')
+
+          # 2) StoreApp: сломанный Item + добавление товаров магазина
+          stj = apps / 'StoreApp.java'
+          if stj.exists():
+              t = rd(stj)
+              t2 = re.sub(
+                  r'new Item\(\s*"mines",\s*"antivirus",\s*"kozjava",\s*"([^"]*)",\s*"([^"]*)",\s*(true|false)\s*\)',
+                  r'new Item("mines", "\1", "\2", \3)',
+                  t)
+              if t2 != t:
+                  wr(stj, t2)
+                  print('ок: StoreApp: сломанный Item починен')
+              t = rd(stj)
+              add = ''
+              if 'Антивирус Козявкин' not in t:
+                  add += '\n        items.add(new Item("antivirus", "Антивирус Козявкин", "Ловит козявок-вирусы", false));'
+              if 'Козявограм' not in t:
+                  add += '\n        items.add(new Item("kozjava", "Козявограм", "Соцсеть для козявок", false));'
+              if add:
+                  i = t.rfind('items.add(')
+                  if i >= 0:
+                      e = t.find('\n', i)
+                      t = t[:e + 1] + add + '\n' + t[e + 1:]
+                      wr(stj, t)
+                      print('ок: StoreApp: товары добавлены')
+                  else:
+                      print('ВНИМАНИЕ: StoreApp: не нашёл items.add — товары не добавлены')
+              else:
+                  print('ок: StoreApp: товары уже есть')
+          else:
+              print('ВНИМАНИЕ: StoreApp.java не найден')
+
+          # 3) BrowserApp: убираем остатки эксперимента overScam
+          bj = apps / 'BrowserApp.java'
+          if bj.exists():
+              t = rd(bj)
+              lines = t.split('\n')
+              keep = [l for l in lines if 'overScam' not in l]
+              if len(keep) != len(lines):
+                  wr(bj, '\n'.join(keep))
+                  print('ок: BrowserApp: убрано строк overScam:', len(lines) - len(keep))
+              else:
+                  print('ок: BrowserApp: overScam не найден (чисто)')
+          else:
+              print('ВНИМАНИЕ: BrowserApp.java не найден')
+
+          # 4) LaptopScreen: если нет реализации hit из интерфейса OS — добавляем
+          osf = root / 'OS.java'
+          scr = root / 'LaptopScreen.java'
+          if osf.exists() and scr.exists():
+              ot = rd(osf)
+              m = re.search(r'\b(\w+)\s+hit\s*\(', ot)
+              if m:
+                  ret = m.group(1)
+                  st = rd(scr)
+                  if not re.search(r'(public|protected)\s+\w+\s+hit\s*\(', st):
+                      dflt = {'boolean': 'false', 'int': '0', 'double': '0.0',
+                              'float': '0.0f', 'long': '0L', 'short': '0', 'byte': '0'}.get(ret)
+                      body = ' return ' + dflt + ';' if dflt is not None else ''
+                      method = ('\n    @Override\n    public ' + ret +
+                                ' hit(double a, double b, int c, int d, int e, int f) {' + body + ' }\n')
+                      i = st.rfind('}')
+                      st = st[:i] + method + st[i:]
+                      wr(scr, st)
+                      print('ок: LaptopScreen: добавлен метод hit, тип возврата: ' + ret)
+                  else:
+                      print('ок: LaptopScreen: hit уже есть')
+              else:
+                  print('ВНИМАНИЕ: в OS.java не найден метод hit — если сборка упадёт с "does not override hit", пришли лог')
+          else:
+              print('ВНИМАНИЕ: OS.java или LaptopScreen.java не найдены')
+
+          # 5) Звуки: в официальных маппингах нет приставки ENTITY_
+          ren = {
+              'ENTITY_CREEPER_PRIMED': 'CREEPER_PRIMED',
+              'ENTITY_ZOMBIE_AMBIENT': 'ZOMBIE_AMBIENT',
+              'ENTITY_VILLAGER_NO': 'VILLAGER_NO',
+          }
+          n = 0
+          if src.exists():
+              for f in src.rglob('*.java'):
+                  t = rd(f)
+                  t2 = t
+                  for a, b in ren.items():
+                      t2 = t2.replace('SoundEvents.' + a, 'SoundEvents.' + b)
+                  if t2 != t:
+                      wr(f, t2)
+                      n += 1
+          print('ок: звуки поправлены в файлах:', n)
+
+          # 6) my0: дубликаты объявления + приведения типов
+          if scr.exists():
+              t = rd(scr)
+              lines = t.split('\n')
+              seen = False
+              for idx, l in enumerate(lines):
+                  m = re.match(r'^(\s*)(int|double)\s+my0\s*=\s*(.*)$', l)
+                  if m:
+                      if seen:
+                          lines[idx] = m.group(1) + 'my0 = ' + m.group(3)
+                      else:
+                          seen = True
+              t = '\n'.join(lines)
+              t = t.replace('2, my0, 100, mh', '2, (int) my0, 100, mh')
+              t = t.replace('int ey = my0 + 3', 'int ey = (int) my0 + 3')
+              wr(scr, t)
+              print('ок: my0 приведён в порядок (дубликаты и типы)')
+          else:
+              print('ВНИМАНИЕ: LaptopScreen.java не найден для my0')
+
+          print('=== правки исходников завершены ===')
+          PYEOF
+
+      - name: Вирус Ренсом (Doors)
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          src = Path('src/main/java')
+          root = src / 'com/example/laptop/client'
+          apps = root / 'apps'
+
+          def rd(p):
+              return p.read_text(encoding='utf-8')
+
+          def wr(p, t):
               p.write_text(t, encoding='utf-8')
 
           def match_brace(s, j):
@@ -218,25 +255,29 @@ jobs:
           # 1) переименование старого вируса
           n = 0
           for f in src.rglob('*.java'):
-              t = rb(f)
+              t = rd(f)
               t2 = t.replace('Халява.чит', 'Ренсом').replace('Халява чит', 'Ренсом').replace('Халява', 'Ренсом')
               if t2 != t:
-                  wb(f, t2)
+                  wr(f, t2)
                   n += 1
           print('ок: переименовано файлов:', n)
 
-          # 2) поля состояния
+          # 2) поля состояния в LaptopState
           sf = root / 'LaptopState.java'
-          t = rb(sf)
+          if not sf.exists():
+              raise SystemExit('ОШИБКА: LaptopState.java не найден — пришли лог шага')
+          t = rd(sf)
           if 'ransomMs' not in t:
-              F = ('\n    public boolean ransom = false;'
-                   '\n    public int ransomMs = -1;'
-                   '\n    public int ransomSum = 50;'
-                   '\n    public boolean ransomWiped = false;'
-                   '\n    public boolean ransomAftermath = false;\n')
+              F = (
+                  '\n    public boolean ransom = false;'
+                  '\n    public int ransomMs = -1;'
+                  '\n    public int ransomSum = 50;'
+                  '\n    public boolean ransomWiped = false;'
+                  '\n    public boolean ransomAftermath = false;\n'
+              )
               i = t.rfind('}')
               t = t[:i] + F + t[i:]
-              wb(sf, t)
+              wr(sf, t)
               print('ок: поля Ренсома добавлены в LaptopState')
           else:
               print('ок: поля Ренсома уже есть')
@@ -245,8 +286,8 @@ jobs:
           virus_field = m.group(1) if m else None
           print('ок: поле вируса:', virus_field or 'не найдено, включаю план Б')
 
-          # 3) Ransom.java
-          RANSOM = '''package com.example.laptop.client;
+          # 3) Ransom.java — весь сценарий атаки
+          RANSOM_JAVA = """package com.example.laptop.client;
 
           import net.minecraft.client.gui.GuiGraphics;
           import java.util.Random;
@@ -378,19 +419,8 @@ jobs:
                   if (!st.ransom) return;
 
                   int fl = flick % 6;
-                  if (fl == 0) {
-                      g.fill(0, 0, w, h, 0x55FF0000);
-                      octagon(g, 3, 3, 14, 0xFFFF2020);
-                      hand(g, 3, 3, 14);
-                      octagon(g, w - 17, 3, 14, 0xFFFF2020);
-                      hand(g, w - 17, 3, 14);
-                      octagon(g, 3, h - 17, 14, 0xFFFF2020);
-                      hand(g, 3, h - 17, 14);
-                      octagon(g, w - 17, h - 17, 14, 0xFFFF2020);
-                      hand(g, w - 17, h - 17, 14);
-                  } else if (fl == 3) {
-                      g.fill(0, 0, w, h, 0x55000000);
-                  }
+                  if (fl == 0) g.fill(0, 0, w, h, 0x55FF0000);
+                  else if (fl == 3) g.fill(0, 0, w, h, 0x55000000);
 
                   int pw = Math.min(170, w - 8);
                   int ph = 104;
@@ -489,21 +519,21 @@ jobs:
                   return true;
               }
           }
-          '''
-
+          """
           if virus_field:
-              RANSOM = RANSOM.replace('@VIRUS_TRIGGER@', 'if (!st.ransom && !st.ransomWiped && st.' + virus_field + ') { trigger(os); return; }')
-              RANSOM = RANSOM.replace('@VIRUS_CLEAR@', 'st.' + virus_field + ' = false;')
+              RANSOM_JAVA = RANSOM_JAVA.replace('@VIRUS_TRIGGER@',
+                  'if (!st.ransom && !st.ransomWiped && st.' + virus_field + ') { trigger(os); return; }')
+              RANSOM_JAVA = RANSOM_JAVA.replace('@VIRUS_CLEAR@', 'st.' + virus_field + ' = false;')
           else:
-              RANSOM = RANSOM.replace('@VIRUS_TRIGGER@', '/* авто-триггер: план Б */')
-              RANSOM = RANSOM.replace('@VIRUS_CLEAR@', '/* поле вируса не найдено */')
-          wb(root / 'Ransom.java', RANSOM)
+              RANSOM_JAVA = RANSOM_JAVA.replace('@VIRUS_TRIGGER@', '/* авто-триггер: план Б */')
+              RANSOM_JAVA = RANSOM_JAVA.replace('@VIRUS_CLEAR@', '/* поле вируса не найдено */')
+          wr(root / 'Ransom.java', RANSOM_JAVA)
           print('ок: Ransom.java записан')
 
           # 4) план Б: запуск при установке через браузер
           br = apps / 'BrowserApp.java'
           if br.exists():
-              t = rb(br)
+              t = rd(br)
               if 'Ransom.trigger' not in t:
                   i = t.find('void onClickDownload(')
                   if i >= 0:
@@ -511,65 +541,73 @@ jobs:
                       e = match_brace(t, j)
                       if e > 0:
                           t = t[:e] + '\n        Ransom.trigger(os);' + t[e:]
-                          wb(br, t)
+                          wr(br, t)
                           print('ок: Ренсом запускается при установке (браузер)')
                       else:
                           print('ВНИМАНИЕ: не нашёл тело onClickDownload')
                   else:
-                      print('ВНИМАНИЕ: onClickDownload не найден — пришли лог шага')
+                      print('ВНИМАНИЕ: onClickDownload не найден — Ренсом не запустится из браузера')
               else:
                   print('ок: триггер в браузере уже есть')
           else:
               print('ВНИМАНИЕ: BrowserApp.java не найден')
 
-          # 5) план В: триггер через призрака командной строки
+          # 5-7) LaptopScreen: триггер-план В, перехват кликов, плашка поверх всего
           scr = root / 'LaptopScreen.java'
-          t = rb(scr)
-          if 'Ransom.trigger(this)' not in t and virus_field is None:
+          if not scr.exists():
+              raise SystemExit('ОШИБКА: LaptopScreen.java не найден — пришли лог шага')
+          t = rd(scr)
+          if virus_field is None and 'Ransom.trigger(this)' not in t:
               m2 = re.search(r'(ghostCmd\s*=\s*true)', t)
               if m2:
                   t = t.replace(m2.group(1), m2.group(1) + '; Ransom.trigger(this);', 1)
                   print('ок: триггер через ghostCmd')
 
-          # 6) перехват кликов: во время атаки всё заблокировано
           if 'Ransom.active' not in t:
               m = re.search(r'public boolean mouseClicked\s*\(\s*double\s+(\w+)\s*,\s*double\s+(\w+)\s*,\s*int\s+(\w+)\s*\)\s*\{', t)
               if m:
-                  ins = ('\n        if (Ransom.active(this)) return Ransom.click(this, ' + m.group(1) + ', ' + m.group(2) + ', this.width, this.height, ' + m.group(3) + ');')
+                  ins = ('\n        if (Ransom.active(this)) return Ransom.click(this, ' +
+                         m.group(1) + ', ' + m.group(2) + ', this.width, this.height, ' + m.group(3) + ');')
                   t = t[:m.end()] + ins + t[m.end():]
                   print('ок: блокировка кликов добавлена')
               else:
                   print('ВНИМАНИЕ: не нашёл mouseClicked — пришли лог шага')
 
-          # 7) плашка Ренсома поверх всего экрана
           if 'Ransom.render(' not in t:
               m = re.search(r'public void render\s*\(\s*GuiGraphics\s+(\w+)', t)
               if m:
                   j = t.find('{', m.start())
                   e = match_brace(t, j)
                   if e > 0:
-                      ins = ('\n        Ransom.frame(this);\n        Ransom.render(this, ' + m.group(1) + ', this.width, this.height);\n    ')
+                      ins = ('\n        Ransom.frame(this);\n        Ransom.render(this, ' +
+                             m.group(1) + ', this.width, this.height);\n    ')
                       t = t[:e] + ins + t[e:]
                       print('ок: плашка добавлена в render')
                   else:
                       print('ВНИМАНИЕ: не нашёл конец метода render')
               else:
                   print('ВНИМАНИЕ: не нашёл render(GuiGraphics ...) — пришли лог шага')
-          wb(scr, t)
+          wr(scr, t)
           print('ок: LaptopScreen обновлён')
 
-          # 8) странные файлы в Проводнике после выкупа
-          EXTRA = '''package com.example.laptop.client.apps;
+          # 8) Проводник: после выкупа в файлах остаются странные файлы
+          FA = """package com.example.laptop.client.apps;
+
           import com.example.laptop.client.*;
           import net.minecraft.client.gui.GuiGraphics;
-          import java.util.Random;
 
           class FilesApp implements App {
               private final OS os;
               private static final String[] NAMES = {"дом.txt", "секреты.txt", "мемы.txt", "пароли.txt", "вирус.exe"};
               private static final String[] BAD = {"РЕНС_ЗАМЕТКА.txt", "шифр_666.bin", "плати_или_фсё.ехе", "мемы_но_страшные.png"};
-              FilesApp(OS o) { os = o; }
-              public void tick() {}
+
+              FilesApp(OS o) {
+                  os = o;
+              }
+
+              public void tick() {
+              }
+
               public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
                   LaptopState st = os.state();
                   g.fill(x, y, x + w, y + h, 0xFFEFEFE6);
@@ -589,15 +627,18 @@ jobs:
                           UiKit.small(g, BAD[i], x + 7, ly + 1, 0xFFB02A2A);
                           rows++;
                       }
+                      UiKit.small(g, "Эти файлы появились сами...", x + 4, y + h - 9, 0xFFB02A2A);
+                  } else {
+                      UiKit.small(g, "Кликни файл - откроется в Блокноте", x + 4, y + h - 9, UiKit.TXT_DIM);
                   }
-                  UiKit.small(g, st.ransomAftermath ? "Эти файлы появились сами..." : "Кликни файл - откроется в Блокноте", x + 4, y + h - 9, UiKit.TXT_DIM);
               }
+
               public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
                   LaptopState st = os.state();
                   int rows = 0;
                   for (int i = 0; i < NAMES.length; i++) {
                       if (UiKit.in(mx, my, x + 4, y + 14 + rows * 12, w - 8, 10)) {
-                          os.state().notepadDoc = "[файл: " + NAMES[i] + "]\\nТут жил козявка. Конец файла.";
+                          st.notepadDoc = "[файл: " + NAMES[i] + "]\\nТут жил козявка. Конец файла.";
                           os.msg("Файл открыт в Блокноте");
                           os.click();
                           return true;
@@ -607,7 +648,7 @@ jobs:
                   if (st.ransomAftermath) {
                       for (int i = 0; i < BAD.length; i++) {
                           if (UiKit.in(mx, my, x + 4, y + 14 + rows * 12, w - 8, 10)) {
-                              os.state().notepadDoc = "[файл: " + BAD[i] + "]\\nКТО СТОЯЛ У ТВОЕЙ ДВЕРИ?\\nРенсом помнит.";
+                              st.notepadDoc = "[файл: " + BAD[i] + "]\\nКТО СТОЯЛ У ТВОЕЙ ДВЕРИ?\\nРенсом помнит.";
                               os.msg("Файл открыт в Блокноте");
                               os.click();
                               return true;
@@ -618,123 +659,36 @@ jobs:
                   return false;
               }
           }
-
-          class MailApp implements App {
-              private final OS os;
-              private int open = -1;
-              private static final String[] FROM = {"КозявоБанк", "Неизвестный", "Друг Козяв"};
-              private static final String[] SUBJ = {"ВЫ ВЫИГРАЛИ 1000 КД!!!", "Срочный вопрос", "Встреча клана"};
-              private static final String[] BODY = {"Поздравляем! Вы миллионный посетитель! Нажмите ЗАБРАТЬ ПРИЗ!", "Привет, это точно служба поддержки. Скажи свой пароль, мы проверим аккаунт.", "В 20:00 у шахты. Возьми кирку и печеньки."};
-              MailApp(OS o) { os = o; }
-              private boolean net() { LaptopState st = os.state(); return st.wifi && !st.airplane; }
-              public void tick() {}
-              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
-                  if (!net()) { g.fill(x, y, x + w, y + h, 0xFFEFEFEF); UiKit.smallCenter(g, "Нет подключения к интернету", x + w / 2, y + h / 2 - 5, 0xFF888888); return; }
-                  g.fill(x, y, x + w, y + h, 0xFFFDF6F6);
-                  if (open < 0) {
-                      for (int i = 0; i < 3; i++) {
-                          int ly = y + 6 + i * 16;
-                          if (UiKit.in(mx, my, x + 3, ly, w - 6, 14)) g.fill(x + 3, ly, x + w - 3, ly + 14, 0xFFF0E0E0);
-                          UiKit.small(g, FROM[i], x + 6, ly + 1, UiKit.ACCENT);
-                          UiKit.small(g, SUBJ[i], x + 6, ly + 8, UiKit.TXT);
-                      }
-                      UiKit.small(g, "Осторожно: есть мошенники!", x + 4, y + h - 9, UiKit.TXT_DIM);
-                  } else {
-                      UiKit.small(g, FROM[open] + ": " + SUBJ[open], x + 5, y + 4, UiKit.TXT);
-                      UiKit.smallWrapped(g, BODY[open], x + 5, y + 16, w - 10, UiKit.TXT);
-                      String btn = open == 0 ? "ЗАБРАТЬ ПРИЗ" : (open == 1 ? "Сказать пароль" : "Буду!");
-                      UiKit.button(g, x + w / 2 - 34, y + h - 24, 68, 12, btn, mx, my);
-                      UiKit.button(g, x + 4, y + h - 24, 28, 12, "Назад", mx, my);
-                  }
-              }
-              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
-                  if (!net()) return false;
-                  if (open < 0) {
-                      for (int i = 0; i < 3; i++) {
-                          if (UiKit.in(mx, my, x + 3, y + 6 + i * 16, w - 6, 14)) { open = i; os.click(); return true; }
-                      }
-                      return false;
-                  }
-                  if (UiKit.in(mx, my, x + 4, y + h - 24, 28, 12)) { open = -1; os.click(); return true; }
-                  if (UiKit.in(mx, my, x + w / 2 - 34, y + h - 24, 68, 12)) {
-                      if (open == 0) os.msg("Это мошенничество! Письмо удалено.");
-                      else if (open == 1) os.msg("Ты только что отдал пароль вирусу!");
-                      else os.msg("Ответил: буду. Козяв ждёт.");
-                      open = -1;
-                      os.click();
-                      return true;
-                  }
-                  return false;
-              }
-          }
-
-          class MusicApp implements App {
-              private final OS os;
-              private final Random rng = new Random();
-              private int play = -1;
-              private int beat = 0;
-              private static final String[] TRACKS = {"Козяво-буги", "Бит шахтёра", "Крипер-степ", "Дождь в Незере"};
-              MusicApp(OS o) { os = o; }
-              public void tick() {
-                  if (play < 0) return;
-                  beat++;
-                  if (beat % 100 == 0) os.msg("*тац-тац* играет: " + TRACKS[play] + " (громкость " + os.state().volume + "%)");
-                  if (beat > 300) { os.msg("Трек закончился: " + TRACKS[play]); play = -1; beat = 0; }
-                  if (rng.nextInt(400) == 0) os.msg("Сосед стучит по стене. Громкость: " + os.state().volume + "%");
-              }
-              public void render(GuiGraphics g, int x, int y, int w, int h, int mx, int my) {
-                  g.fill(x, y, x + w, y + h, 0xFFE8EAF6);
-                  UiKit.smallCenter(g, "Музыка", x + w / 2, y + 2, UiKit.ACCENT);
-                  for (int i = 0; i < TRACKS.length; i++) {
-                      int ly = y + 14 + i * 12;
-                      boolean sel = play == i;
-                      if (sel) g.fill(x + 3, ly, x + w - 3, ly + 10, 0xFFD0D8FF);
-                      UiKit.small(g, (sel ? "> " : "") + TRACKS[i], x + 6, ly + 1, sel ? UiKit.ACCENT : UiKit.TXT);
-                  }
-                  UiKit.small(g, play < 0 ? "Выбери трек" : "Играет: " + TRACKS[play], x + 4, y + h - 9, UiKit.TXT_DIM);
-              }
-              public boolean click(int x, int y, int w, int h, int mx, int my, int btn) {
-                  for (int i = 0; i < TRACKS.length; i++) {
-                      if (UiKit.in(mx, my, x + 3, y + 14 + i * 12, w - 6, 10)) {
-                          play = (play == i) ? -1 : i;
-                          if (play >= 0) { beat = 0; os.click(); os.msg("Играет: " + TRACKS[play]); }
-                          return true;
-                      }
-                  }
-                  return false;
-              }
-          }
-          '''
-
-          ukt = rb(root / 'UiKit.java') if (root / 'UiKit.java').exists() else ''
-          if 'ACCENT' not in ukt:
-              EXTRA = EXTRA.replace('UiKit.ACCENT', '0xFF3A5AA0').replace('UiKit.TXT_DIM', '0xFF808080').replace('UiKit.TXT', '0xFF202020')
-              print('ок: цвета EXTRA заменены на литералы')
-
-          has = {}
-          for c in ('FilesApp', 'MailApp', 'MusicApp'):
-              has[c] = any(('class ' + c) in rb(f) for f in apps.glob('*.java'))
-          print('ок: классы в zip:', has)
-          if not any(has.values()):
-              wb(apps / 'ExtraApps.java', EXTRA)
-              print('ок: ExtraApps.java записан')
+          """
+          fa = apps / 'FilesApp.java'
+          if fa.exists():
+              old = rd(fa)
+              ok_iface = ('render(GuiGraphics' in old) and ('click(int' in old) and ('OS' in old)
+              if 'ransomAftermath' in old:
+                  print('ок: FilesApp: файлы-последствия уже есть')
+              elif ok_iface:
+                  wr(fa, FA)
+                  print('ок: FilesApp: добавлены файлы-последствия Ренсома')
+              else:
+                  print('ВНИМАНИЕ: FilesApp: сигнатуры не совпали, файл не тронут — пришли лог')
           else:
-              print('ок: приложения уже в zip, EXTRA пропущен')
+              wr(fa, FA)
+              print('ок: FilesApp: создан с нуля')
 
-          print('=== Ренсом готов ===')
-
+          print('=== вирус Ренсом установлен ===')
           PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
 
       - name: Сбор jar в artifacts
+        if: always()
         run: |
           mkdir -p artifacts
-          find . -type f -name '*.jar' -path '*build/libs*' -exec cp {} artifacts/ \; || true
-          ls -la artifacts
-          if ! ls artifacts/*.jar >/dev/null 2>&1; then
-            echo 'ОШИБКА: ни одного jar не найдено'
+          find . -path '*/build/libs/*.jar' -not -path './artifacts/*' -exec cp {} artifacts/ \;
+          echo "Найдено jar: $(ls artifacts 2>/dev/null | wc -l)"
+          if [ -z "$(ls artifacts 2>/dev/null)" ]; then
+            echo "ОШИБКА: ни одного jar не найдено"
             exit 1
           fi
 
