@@ -765,6 +765,73 @@ jobs:
               scr.write_text(t2, encoding='utf-8')
           print('beep с wrap():', n, 'вызовов')
           PYEOF
+      - name: Правка звуков и PaintApp
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+
+          root = Path('src/main/java/com/example/laptop/client')
+          scr = root / 'LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+
+          # 1) убираю все .wrap(), которые добавлял прошлый шаг
+          t2, n = re.subn(r'(SoundEvents\.\w+)\.wrap\(\)', r'\1', t)
+          if n:
+              t = t2
+              print('wrap() убран:', n)
+
+          # 2) добавляю перегрузку beep(SoundEvent, ...) рядом с существующим beep
+          if 'beep(SoundEvent' not in t and 'static void beep' not in t:
+              m = re.search(r'(?:private|public|static|\s)*void\s+beep\s*\(', t)
+              if m:
+                  j = t.find('{', m.start())
+                  d = 0
+                  e = -1
+                  for k in range(j, len(t)):
+                      if t[k] == '{':
+                          d += 1
+                      elif t[k] == '}':
+                          d -= 1
+                          if d == 0:
+                              e = k + 1
+                              break
+                  if e > 0:
+                      OVERLOAD = (
+                          '\n\n    private void beep(SoundEvent ev, float pitch) {'
+                          '\n        beep(Holder.direct(ev), pitch);'
+                          '\n    }'
+                      )
+                      t = t[:e] + OVERLOAD + t[e:]
+                      print('перегрузка beep(SoundEvent) добавлена')
+                  else:
+                      print('ВНИМАНИЕ: не нашёл конец метода beep')
+              else:
+                  print('ВНИМАНИЕ: beep не найден — пришли лог шага')
+
+          # 3) импорт Holder, если его ещё нет
+          if 'import net.minecraft.core.Holder;' not in t:
+              m = re.search(r'import\s+net\.minecraft\.[^;]+;', t)
+              if m:
+                  t = t[:m.start()] + 'import net.minecraft.core.Holder;\n' + t[m.start():]
+                  print('импорт Holder добавлен')
+
+          scr.write_text(t, encoding='utf-8')
+          print('LaptopScreen.java обновлён')
+
+          # 4) PaintApp: переименовываю конфликтный хелпер
+          paint = root / 'apps' / 'PaintApp.java'
+          if paint.exists():
+              p = paint.read_text(encoding='utf-8')
+              p2 = re.sub(r'\bkey\s*\(', 'keyPos(', p)
+              p2 = p2.replace('keyPos(int x, int y) { return (long) x << 32 | y; }',
+                              'keyPos(int x, int y) { return (long) x << 32 | y; }')
+              if p2 != p:
+                  paint.write_text(p2, encoding='utf-8')
+                  print('PaintApp.key переименован в keyPos')
+              else:
+                  print('PaintApp: замена не сработала — пришли лог шага')
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
