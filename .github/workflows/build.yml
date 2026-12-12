@@ -677,6 +677,94 @@ jobs:
 
           print('=== вирус Ренсом установлен ===')
           PYEOF
+      - name: Правка Ренсома (поля, звуки, PaintApp)
+        run: |
+          python3 - <<'PYEOF'
+          import re
+          from pathlib import Path
+          from collections import Counter
+
+          root = Path('src/main/java/com/example/laptop/client')
+          stf = root / 'LaptopState.java'
+          sttext = stf.read_text(encoding='utf-8')
+          types = {}
+          for m in re.finditer(r'\b(int|boolean|float|double|long|String)\s+(\w+)\s*[=;]', sttext):
+              types[m.group(2)] = m.group(1)
+          names = set(types)
+          print('поля LaptopState:', sorted(names))
+
+          r = (root / 'Ransom.java').read_text(encoding='utf-8')
+
+          money = None
+          cnt = Counter()
+          for f in (root / 'apps').glob('*.java'):
+              t = f.read_text(encoding='utf-8')
+              w = 3 if f.name == 'BankApp.java' else 1
+              for m in re.finditer(r'(?:st|state)\.(\w+)\s*(?:\+=|-=)\s*\d', t):
+                  cnt[m.group(1)] += w
+              for m in re.finditer(r'(?:st|state)\.(\w+)\s*(?:>=|<=|<|>)\s*\d', t):
+                  cnt[m.group(1)] += w
+          cands = sorted(((n, c) for c, n in cnt.items() if types.get(c) in ('int', 'long', 'double', 'float')), reverse=True)
+          if cands:
+              money = cands[0][1]
+          else:
+              for n in sorted(names):
+                  if types.get(n) in ('int', 'long') and re.search(r'money|bal|cash|coin|kred', n, re.I):
+                      money = n
+                      break
+          if money is None:
+              i = sttext.rfind('}')
+              sttext = sttext[:i] + '\n    public int bankMoney = 0;\n' + sttext[i:]
+              stf.write_text(sttext, encoding='utf-8')
+              names.add('bankMoney')
+              money = 'bankMoney'
+              print('поле денег не найдено: добавил bankMoney в LaptopState')
+          print('поле денег:', money)
+          if money != 'bankMoney':
+              r = re.sub(r'\bbankMoney\b', money, r)
+
+          known = {'ransom', 'ransomMs', 'ransomSum', 'ransomWiped', 'ransomAftermath', 'notepadDoc', money}
+
+          mfield = re.search(r'\bboolean\s+(\w*[vV]irus\w*)\s*[=;]', sttext)
+          mmethod = re.search(r'\bboolean\s+(\w*[vV]irus\w*)\s*\(\s*\)', sttext)
+          if mfield:
+              r = r.replace('st.hasVirus', 'st.' + mfield.group(1))
+              print('поле вируса:', mfield.group(1))
+          elif mmethod:
+              r = r.replace('&& st.hasVirus)', '&& st.' + mmethod.group(1) + '())')
+              known.add(mmethod.group(1))
+              r = re.sub(r'[^\n]*st\.hasVirus\s*=[^=\n]*\n', '', r)
+              print('метод вируса:', mmethod.group(1))
+          else:
+              r = re.sub(r'[^\n]*st\.hasVirus[^\n]*\n', '', r)
+              print('поле вируса не найдено: триггер — установка через браузер')
+
+          used = set(re.findall(r'st\.(\w+)', r))
+          for u in sorted(used):
+              if u in known:
+                  continue
+              if u not in names:
+                  r = re.sub(r'[^\n]*st\.' + re.escape(u) + r'[^\n]*\n', '', r)
+                  print('убрал ссылки на отсутствующее поле: ' + u)
+
+          (root / 'Ransom.java').write_text(r, encoding='utf-8')
+          print('Ransom.java обновлён')
+
+          paint = root / 'apps' / 'PaintApp.java'
+          if paint.exists():
+              p = paint.read_text(encoding='utf-8')
+              p2 = p.replace('private long key(', 'public long key(')
+              if p2 != p:
+                  paint.write_text(p2, encoding='utf-8')
+                  print('PaintApp.key теперь public')
+
+          scr = root / 'LaptopScreen.java'
+          t = scr.read_text(encoding='utf-8')
+          t2, n = re.subn(r'beep\(\s*SoundEvents\.(\w+)(\s*[,)])', r'beep(SoundEvents.\1.wrap()\2', t)
+          if n:
+              scr.write_text(t2, encoding='utf-8')
+          print('beep с wrap():', n, 'вызовов')
+          PYEOF
 
       - name: Сборка
         run: gradle build --no-daemon
